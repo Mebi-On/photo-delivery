@@ -1,0 +1,133 @@
+import {
+  pgTable, pgEnum, text, boolean, timestamp, integer, bigint, primaryKey, uniqueIndex, index,
+} from "drizzle-orm/pg-core";
+import { createId } from "../lib/ids";
+
+export const collectionType = pgEnum("collection_type", ["GALLERY", "ALBUM"]);
+export const mediaKind = pgEnum("media_kind", ["IMAGE", "HEIC", "RAW", "VIDEO"]);
+
+const id = () => text("id").primaryKey().$defaultFn(createId);
+const now = (name: string) => timestamp(name, { withTimezone: true }).notNull().defaultNow();
+
+export const ALL_FORMATS = ["original", "original_raw", "jpeg", "png", "webp"] as const;
+
+export const collections = pgTable("collections", {
+  id: id(),
+  type: collectionType("type").notNull(),
+  slug: text("slug").notNull().unique(),
+  name: text("name").notNull(),
+  driveFolderId: text("drive_folder_id").notNull(),
+  // client gallery settings
+  passwordHash: text("password_hash"),
+  expiresAt: timestamp("expires_at", { withTimezone: true }),
+  downloadsEnabled: boolean("downloads_enabled").notNull().default(true),
+  allowedFormats: text("allowed_formats").array().notNull().default([...ALL_FORMATS]),
+  starsEnabled: boolean("stars_enabled").notNull().default(true),
+  commentsEnabled: boolean("comments_enabled").notNull().default(true),
+  // portfolio album settings
+  sortOrder: integer("sort_order").notNull().default(0),
+  coverItemId: text("cover_item_id"),
+  lastSyncedAt: timestamp("last_synced_at", { withTimezone: true }),
+  syncError: text("sync_error"),
+  createdAt: now("created_at"),
+});
+
+export const mediaItems = pgTable("media_items", {
+  id: id(),
+  collectionId: text("collection_id").notNull().references(() => collections.id, { onDelete: "cascade" }),
+  itemKey: text("item_key").notNull(), // section/basename#group, stable across syncs
+  section: text("section").notNull(),
+  baseName: text("base_name").notNull(),
+  kind: mediaKind("kind").notNull(),
+  driveFileId: text("drive_file_id").notNull(),
+  fileName: text("file_name").notNull(),
+  mimeType: text("mime_type").notNull(),
+  size: bigint("size", { mode: "number" }).notNull(),
+  modifiedTime: text("modified_time").notNull(),
+  rawDriveFileId: text("raw_drive_file_id"),
+  rawFileName: text("raw_file_name"),
+  rawSize: bigint("raw_size", { mode: "number" }),
+  width: integer("width"),
+  height: integer("height"),
+  thumbKey: text("thumb_key"),
+  previewKey: text("preview_key"),
+  thumbFor: text("thumb_for"),
+  thumbError: text("thumb_error"),
+  removedAt: timestamp("removed_at", { withTimezone: true }),
+  createdAt: now("created_at"),
+}, (t) => [
+  uniqueIndex("media_items_key").on(t.collectionId, t.itemKey),
+  index("media_items_order").on(t.collectionId, t.section, t.fileName),
+]);
+
+export const visitors = pgTable("visitors", {
+  id: id(),
+  collectionId: text("collection_id").notNull().references(() => collections.id, { onDelete: "cascade" }),
+  email: text("email").notNull(),
+  name: text("name").notNull(),
+  createdAt: now("created_at"),
+  lastSeenAt: now("last_seen_at"),
+}, (t) => [uniqueIndex("visitors_email").on(t.collectionId, t.email)]);
+
+export const stars = pgTable("stars", {
+  visitorId: text("visitor_id").notNull().references(() => visitors.id, { onDelete: "cascade" }),
+  itemId: text("item_id").notNull().references(() => mediaItems.id, { onDelete: "cascade" }),
+  createdAt: now("created_at"),
+}, (t) => [primaryKey({ columns: [t.visitorId, t.itemId] })]);
+
+export const comments = pgTable("comments", {
+  id: id(),
+  itemId: text("item_id").notNull().references(() => mediaItems.id, { onDelete: "cascade" }),
+  visitorId: text("visitor_id").references(() => visitors.id, { onDelete: "set null" }),
+  isAdmin: boolean("is_admin").notNull().default(false),
+  body: text("body").notNull(),
+  readByAdmin: boolean("read_by_admin").notNull().default(false),
+  createdAt: now("created_at"),
+  editedAt: timestamp("edited_at", { withTimezone: true }),
+}, (t) => [index("comments_item").on(t.itemId)]);
+
+export const downloadLogs = pgTable("download_logs", {
+  id: id(),
+  collectionId: text("collection_id").notNull().references(() => collections.id, { onDelete: "cascade" }),
+  visitorId: text("visitor_id").references(() => visitors.id, { onDelete: "set null" }),
+  itemIds: text("item_ids").array().notNull(),
+  format: text("format").notNull(),
+  size: text("size").notNull(),
+  mode: text("mode").notNull(), // single | zip | job
+  createdAt: now("created_at"),
+});
+
+export const downloadJobs = pgTable("download_jobs", {
+  id: id(),
+  collectionId: text("collection_id").notNull().references(() => collections.id, { onDelete: "cascade" }),
+  visitorId: text("visitor_id"),
+  itemIds: text("item_ids").array().notNull(),
+  format: text("format").notNull(),
+  size: text("size").notNull(),
+  status: text("status").notNull().default("queued"), // queued | running | done | failed
+  progress: integer("progress").notNull().default(0),
+  total: integer("total").notNull().default(0),
+  storageKey: text("storage_key"),
+  fileName: text("file_name"),
+  error: text("error"),
+  expiresAt: timestamp("expires_at", { withTimezone: true }),
+  createdAt: now("created_at"),
+});
+
+export const loginAttempts = pgTable("login_attempts", {
+  id: id(),
+  ip: text("ip").notNull(),
+  collectionId: text("collection_id").notNull(),
+  createdAt: now("created_at"),
+}, (t) => [index("login_attempts_lookup").on(t.ip, t.collectionId, t.createdAt)]);
+
+export const settings = pgTable("settings", {
+  key: text("key").primaryKey(),
+  value: text("value").notNull(),
+});
+
+export type Collection = typeof collections.$inferSelect;
+export type MediaItem = typeof mediaItems.$inferSelect;
+export type Visitor = typeof visitors.$inferSelect;
+export type Comment = typeof comments.$inferSelect;
+export type DownloadJob = typeof downloadJobs.$inferSelect;

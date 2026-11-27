@@ -1,0 +1,160 @@
+/**
+ * Runs the real SQL against a throwaway Postgres (embedded-postgres), with
+ * Google Drive and the job queue mocked.
+ */
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import EmbeddedPostgres from "embedded-postgres";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import type { DriveFile } from "@/lib/sync-plan";
+
+const drive = vi.hoisted(() => ({
+  files: [] as DriveFile[],
+  folders: [] as { id: string; name: string }[],
+  fail: false,
+}));
+const queued = vi.hoisted(() => ({ thumbs: [] as string[], syncs: [] as string[] }));
+
+vi.mock("@/lib/drive", () => ({
+  listFolderRecursive: async () => { if (drive.fail) throw new Error("Drive says no"); return drive.files; },
+  listSubfolders: async () => drive.folders,
+}));
+vi.mock("@/lib/jobs", () => ({
+  enqueueThumbs: async (ids: string[]) => { queued.thumbs.push(...ids); },
+  enqueueSync: async (id: string) => { queued.syncs.push(id); },
+}));
+
+const file = (name: string, section = "", modifiedTime = "t1"): DriveFile =>
+  ({ id: `drive-${section}-${name}`, name, mimeType: "", size: 10, modifiedTime, section });
+
+let pg: EmbeddedPostgres;
+let m: {
+  db: typeof import("@/db"); sync: typeof import("@/lib/sync"); data: typeof import("@/lib/gallery-data");
+  admin: typeof import("@/lib/admin-data"); rl: typeof import("@/lib/ratelimit"); drizzle: typeof import("drizzle-orm");
+};
+
+beforeAll(async () => {
+  const port = 55000 + Math.floor(Math.random() * 1000);
+  pg = new EmbeddedPostgres({ databaseDir: mkdtempSync(path.join(tmpdir(), "pgit-")), user: "postgres", password: "pw", port, persistent: false, createPostgresUser: true, onLog: () => {} });
+  await pg.initialise();
+  await pg.start();
+  await pg.createDatabase("photo");
+  process.env.DATABASE_URL = `postgres://postgres:pw@localhost:${port}/photo`;
+  const db = await import("@/db");
+  const { migrate } = await import("drizzle-orm/node-postgres/migrator");
+  await migrate(db.db, { migrationsFolder: "./drizzle" });
+  m = { db, sync: await import("@/lib/sync"), data: await import("@/lib/gallery-data"), admin: await import("@/lib/admin-data"), rl: await import("@/lib/ratelimit"), drizzle: await import("drizzle-orm") };
+}, 120_000);
+
+afterAll(async () => {
+  await m?.db.pool.end();
+  await pg?.stop();
+});
+
+describe("gallery sync against Postgres", () => {
+  let galleryId = "";
+  let visitorId = "";
+
+  it("indexes a folder, pairs RAW+JPEG, queues thumbnails", async () => {
+    const { db, schema } = m.db;
+    const [g] = await db.insert(schema.collections).values({ type: "GALLERY", slug: "ada", name: "Ada", driveFolderId: "root" }).returning();
+    galleryId = g.id;
+    drive.files = [file("DSC_1.JPG", "Ceremony"), file("DSC_1.NEF", "Ceremony"), file("DSC_2.JPG", "Ceremony"), file("clip.mp4"), file("invoice.pdf")];
+    const r = await m.sync.syncCollection(g.id);
+    expect(r).toEqual({ added: 3, updated: 0, removed: 0 });
+    expect(queued.thumbs).toHaveLength(3);
+    const items = await m.data.loadGalleryItems(g.id, null);
+    expect(items.map((i) => i.fileName)).toEqual(["clip.mp4", "DSC_1.JPG", "DSC_2.JPG"]);
+    expect(items.find((i) => i.fileName === "DSC_1.JPG")!.hasRaw).toBe(true);
+  });
+
+  it("re-sync with no changes is a no-op and does not re-queue thumbnails that are done", async () => {
+    const { db, schema } = m.db;
+    const { eq, sql } = m.drizzle;
+    // pretend the worker made thumbnails
+    await db.update(schema.mediaItems).set({ thumbKey: "k", previewKey: "p", thumbFor: sql`${schema.mediaItems.modifiedTime}` }).where(eq(schema.mediaItems.collectionId, galleryId));
+    queued.thumbs = [];
+    expect(await m.sync.syncCollection(galleryId)).toEqual({ added: 0, updated: 0, removed: 0 });
+    expect(queued.thumbs).toEqual([]);
+  });
+
+  it("stars and comments show up as counts; each visitor sees only their own star", async () => {
+    const { db, schema } = m.db;
+    const items = await m.data.loadGalleryItems(galleryId, null);
+    const dsc1 = items.find((i) => i.fileName === "DSC_1.JPG")!;
+    const [v1] = await db.insert(schema.visitors).values({ collectionId: galleryId, email: "ada@x.com", name: "Ada" }).returning();
+    const [v2] = await db.insert(schema.visitors).values({ collectionId: galleryId, email: "tunde@x.com", name: "Tunde" }).returning();
+    visitorId = v1.id;
+    await db.insert(schema.stars).values([{ visitorId: v1.id, itemId: dsc1.id }, { visitorId: v2.id, itemId: dsc1.id }]);
+    await db.insert(schema.comments).values({ itemId: dsc1.id, visitorId: v1.id, body: "Love this one" });
+
+    const forAda = (await m.data.loadGalleryItems(galleryId, v1.id)).find((i) => i.id === dsc1.id)!;
+    expect(forAda).toMatchObject({ starredByMe: true, starCount: 2, commentCount: 1 });
+    const other = (await m.data.loadGalleryItems(galleryId, v1.id)).find((i) => i.fileName === "DSC_2.JPG")!;
+    expect(other.starredByMe).toBe(false);
+  });
+
+  it("a photo deleted from Drive is hidden but its stars/comments are kept, and come back with it", async () => {
+    const { db, schema } = m.db;
+    const { eq } = m.drizzle;
+    drive.files = drive.files.filter((f) => !f.name.startsWith("DSC_1"));
+    expect((await m.sync.syncCollection(galleryId)).removed).toBe(1);
+    const visible = await m.data.loadGalleryItems(galleryId, visitorId);
+    expect(visible.map((i) => i.fileName)).not.toContain("DSC_1.JPG");
+    expect(await db.$count(schema.stars, eq(schema.stars.visitorId, visitorId))).toBe(1);
+
+    const csv = await m.admin.starsCsv(galleryId);
+    expect(csv).toContain('"DSC_1.JPG","DSC_1.NEF","yes"');
+    const admin = await m.admin.galleryAdminData(galleryId);
+    expect(admin!.stats).toMatchObject({ live: 2, removed: 1 });
+    expect(admin!.comments[0].body).toBe("Love this one");
+
+    drive.files.push(file("DSC_1.JPG", "Ceremony"), file("DSC_1.NEF", "Ceremony"));
+    await m.sync.syncCollection(galleryId);
+    const back = (await m.data.loadGalleryItems(galleryId, visitorId)).find((i) => i.fileName === "DSC_1.JPG")!;
+    expect(back).toMatchObject({ starredByMe: true, starCount: 2, commentCount: 1 });
+  });
+
+  it("an edited file gets its thumbnail rebuilt", async () => {
+    drive.files = drive.files.map((f) => (f.name === "DSC_2.JPG" ? { ...f, modifiedTime: "t2" } : f));
+    queued.thumbs = [];
+    expect((await m.sync.syncCollection(galleryId)).updated).toBe(1);
+    expect(queued.thumbs).toHaveLength(1);
+  });
+
+  it("records Drive errors on the gallery", async () => {
+    drive.fail = true;
+    await expect(m.sync.syncCollection(galleryId)).rejects.toThrow("Drive says no");
+    drive.fail = false;
+    const g = await m.db.db.query.collections.findFirst({ where: m.drizzle.eq(m.db.schema.collections.id, galleryId) });
+    expect(g!.syncError).toBe("Drive says no");
+  });
+});
+
+describe("portfolio", () => {
+  it("subfolders become albums; removed folders remove albums", async () => {
+    const { db, schema } = m.db;
+    const { eq } = m.drizzle;
+    await db.insert(schema.settings).values({ key: m.sync.PORTFOLIO_SETTING, value: "pf" });
+    drive.folders = [{ id: "f1", name: "Weddings" }, { id: "f2", name: "Portraits" }];
+    await m.sync.syncPortfolio();
+    let albums = await db.select().from(schema.collections).where(eq(schema.collections.type, "ALBUM"));
+    expect(albums.map((a) => a.slug).sort()).toEqual(["portraits", "weddings"]);
+    drive.folders = [{ id: "f1", name: "Weddings" }];
+    await m.sync.syncPortfolio();
+    albums = await db.select().from(schema.collections).where(eq(schema.collections.type, "ALBUM"));
+    expect(albums.map((a) => a.slug)).toEqual(["weddings"]);
+  });
+});
+
+describe("password rate limit", () => {
+  it("blocks after 10 failures from one IP for one gallery", async () => {
+    for (let i = 0; i < 9; i++) await m.rl.recordFailedAttempt("1.2.3.4", "g1");
+    expect(await m.rl.passwordAttemptAllowed("1.2.3.4", "g1")).toBe(true);
+    await m.rl.recordFailedAttempt("1.2.3.4", "g1");
+    expect(await m.rl.passwordAttemptAllowed("1.2.3.4", "g1")).toBe(false);
+    expect(await m.rl.passwordAttemptAllowed("5.6.7.8", "g1")).toBe(true);
+    expect(await m.rl.passwordAttemptAllowed("1.2.3.4", "g2")).toBe(true);
+  });
+});

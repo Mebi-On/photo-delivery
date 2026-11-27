@@ -1,0 +1,64 @@
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { db, schema } from "@/db";
+import { sortItems } from "./order";
+
+export async function galleryAdminData(id: string) {
+  const gallery = await db.query.collections.findFirst({ where: eq(schema.collections.id, id) });
+  if (!gallery) return null;
+  const items = await db.select().from(schema.mediaItems).where(eq(schema.mediaItems.collectionId, id));
+  const itemById = new Map(items.map((i) => [i.id, i]));
+  const itemIds = items.map((i) => i.id);
+
+  const comments = itemIds.length ? await db.select({
+    id: schema.comments.id, itemId: schema.comments.itemId, body: schema.comments.body, isAdmin: schema.comments.isAdmin,
+    readByAdmin: schema.comments.readByAdmin, createdAt: schema.comments.createdAt, authorName: schema.visitors.name, authorEmail: schema.visitors.email,
+  }).from(schema.comments).leftJoin(schema.visitors, eq(schema.comments.visitorId, schema.visitors.id))
+    .where(inArray(schema.comments.itemId, itemIds)).orderBy(desc(schema.comments.createdAt)) : [];
+
+  const visitors = await db.select({
+    id: schema.visitors.id, name: schema.visitors.name, email: schema.visitors.email, createdAt: schema.visitors.createdAt, lastSeenAt: schema.visitors.lastSeenAt,
+    stars: sql<number>`(select count(*)::int from stars s where s.visitor_id = ${schema.visitors.id})`,
+  }).from(schema.visitors).where(eq(schema.visitors.collectionId, id)).orderBy(desc(schema.visitors.lastSeenAt));
+
+  const starRows = itemIds.length ? await db.select({ visitorId: schema.stars.visitorId, itemId: schema.stars.itemId })
+    .from(schema.stars).where(inArray(schema.stars.itemId, itemIds)) : [];
+  const starsByVisitor = new Map<string, typeof items>();
+  for (const s of starRows) {
+    const it = itemById.get(s.itemId);
+    if (!it) continue;
+    if (!starsByVisitor.has(s.visitorId)) starsByVisitor.set(s.visitorId, []);
+    starsByVisitor.get(s.visitorId)!.push(it);
+  }
+  for (const [k, v] of starsByVisitor) starsByVisitor.set(k, sortItems(v));
+
+  const downloads = await db.select({
+    id: schema.downloadLogs.id, createdAt: schema.downloadLogs.createdAt, format: schema.downloadLogs.format, size: schema.downloadLogs.size,
+    mode: schema.downloadLogs.mode, count: sql<number>`cardinality(${schema.downloadLogs.itemIds})`, visitorName: schema.visitors.name, visitorEmail: schema.visitors.email,
+  }).from(schema.downloadLogs).leftJoin(schema.visitors, eq(schema.downloadLogs.visitorId, schema.visitors.id))
+    .where(eq(schema.downloadLogs.collectionId, id)).orderBy(desc(schema.downloadLogs.createdAt)).limit(500);
+
+  const live = items.filter((i) => !i.removedAt);
+  const stats = {
+    live: live.length,
+    removed: items.length - live.length,
+    pendingThumbs: live.filter((i) => i.thumbFor !== i.modifiedTime).length,
+    thumbErrors: live.filter((i) => i.thumbError).length,
+  };
+  return { gallery, itemById, comments, visitors, starsByVisitor, downloads, stats };
+}
+
+export async function starsCsv(collectionId: string, visitorId?: string | null): Promise<string> {
+  const rows = await db.select({
+    name: schema.visitors.name, email: schema.visitors.email, section: schema.mediaItems.section,
+    fileName: schema.mediaItems.fileName, rawFileName: schema.mediaItems.rawFileName, removedAt: schema.mediaItems.removedAt, starredAt: schema.stars.createdAt,
+  }).from(schema.stars)
+    .innerJoin(schema.visitors, eq(schema.stars.visitorId, schema.visitors.id))
+    .innerJoin(schema.mediaItems, eq(schema.stars.itemId, schema.mediaItems.id))
+    .where(and(eq(schema.visitors.collectionId, collectionId), visitorId ? eq(schema.visitors.id, visitorId) : undefined));
+  const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const sorted = sortItems(rows).sort((a, b) => a.email.localeCompare(b.email));
+  const lines = [["visitor", "email", "section", "file", "raw file", "removed from drive", "starred at"].map(esc).join(",")];
+  for (const r of sorted) lines.push([r.name, r.email, r.section, r.fileName, r.rawFileName, r.removedAt ? "yes" : "", r.starredAt.toISOString()].map(esc).join(","));
+  return lines.join("\n") + "\n";
+}
+

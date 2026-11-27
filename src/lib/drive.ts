@@ -1,0 +1,113 @@
+import { google, type drive_v3 } from "googleapis";
+import { readFileSync } from "node:fs";
+import type { Readable } from "node:stream";
+import { env } from "./env";
+import type { DriveFile } from "./sync-plan";
+
+const FOLDER = "application/vnd.google-apps.folder";
+
+let cached: { drive: drive_v3.Drive; auth: InstanceType<typeof google.auth.GoogleAuth> } | null = null;
+
+function client() {
+  if (cached) return cached;
+  const raw = env.GOOGLE_SERVICE_ACCOUNT.trim();
+  const credentials = JSON.parse(raw.startsWith("{") ? raw : readFileSync(raw, "utf8"));
+  const auth = new google.auth.GoogleAuth({ credentials, scopes: ["https://www.googleapis.com/auth/drive.readonly"] });
+  cached = { auth, drive: google.drive({ version: "v3", auth }) };
+  return cached;
+}
+
+/** The address the photographer shares folders with. */
+export function serviceAccountEmail(): string | null {
+  try {
+    const raw = env.GOOGLE_SERVICE_ACCOUNT.trim();
+    return JSON.parse(raw.startsWith("{") ? raw : readFileSync(raw, "utf8")).client_email ?? null;
+  } catch { return null; }
+}
+
+/** Accepts a Drive folder URL in any of its usual shapes, or a bare id. */
+export function parseFolderId(input: string): string | null {
+  const s = input.trim();
+  const m = s.match(/\/folders\/([a-zA-Z0-9_-]{10,})/) ?? s.match(/[?&]id=([a-zA-Z0-9_-]{10,})/);
+  if (m) return m[1];
+  return /^[a-zA-Z0-9_-]{10,}$/.test(s) ? s : null;
+}
+
+async function listChildren(folderId: string): Promise<drive_v3.Schema$File[]> {
+  const { drive } = client();
+  const files: drive_v3.Schema$File[] = [];
+  let pageToken: string | undefined;
+  do {
+    const res = await drive.files.list({
+      q: `'${folderId}' in parents and trashed = false`,
+      fields: "nextPageToken, files(id, name, mimeType, size, modifiedTime)",
+      pageSize: 1000,
+      pageToken,
+      supportsAllDrives: true,
+      includeItemsFromAllDrives: true,
+    });
+    files.push(...(res.data.files ?? []));
+    pageToken = res.data.nextPageToken ?? undefined;
+  } while (pageToken);
+  return files;
+}
+
+export async function getFolder(folderId: string): Promise<{ id: string; name: string }> {
+  const { drive } = client();
+  const res = await drive.files.get({ fileId: folderId, fields: "id, name, mimeType", supportsAllDrives: true });
+  if (res.data.mimeType !== FOLDER) throw new Error("That link is not a folder");
+  return { id: res.data.id!, name: res.data.name! };
+}
+
+/** All files below a folder; subfolder paths become sections. */
+export async function listFolderRecursive(rootId: string): Promise<DriveFile[]> {
+  const out: DriveFile[] = [];
+  const queue: { id: string; path: string }[] = [{ id: rootId, path: "" }];
+  while (queue.length) {
+    const { id, path } = queue.shift()!;
+    for (const f of await listChildren(id)) {
+      if (f.mimeType === FOLDER) {
+        queue.push({ id: f.id!, path: path ? `${path}/${f.name}` : f.name! });
+      } else if (f.size) { // Google Docs etc. have no size and cannot be downloaded
+        out.push({ id: f.id!, name: f.name!, mimeType: f.mimeType ?? "", size: Number(f.size), modifiedTime: f.modifiedTime ?? "", section: path });
+      }
+    }
+  }
+  return out;
+}
+
+/** Direct subfolders (portfolio albums). */
+export async function listSubfolders(folderId: string): Promise<{ id: string; name: string }[]> {
+  return (await listChildren(folderId)).filter((f) => f.mimeType === FOLDER).map((f) => ({ id: f.id!, name: f.name! }));
+}
+
+export interface DriveStream { status: number; headers: Record<string, string>; body: Readable }
+
+/** Stream a file's bytes, passing through an HTTP Range header (for video seeking). */
+export async function streamFile(fileId: string, range?: string | null): Promise<DriveStream> {
+  const { drive } = client();
+  const res = await drive.files.get(
+    { fileId, alt: "media", supportsAllDrives: true },
+    { responseType: "stream", headers: range ? { Range: range } : {}, validateStatus: (s) => s < 400 },
+  );
+  const headers: Record<string, string> = {};
+  for (const h of ["content-length", "content-range", "content-type", "accept-ranges"]) {
+    const v = (res.headers as Record<string, unknown>)[h];
+    if (v) headers[h] = String(v);
+  }
+  return { status: res.status, headers, body: res.data as unknown as Readable };
+}
+
+export async function downloadFile(fileId: string): Promise<Buffer> {
+  const { body } = await streamFile(fileId);
+  const chunks: Buffer[] = [];
+  for await (const c of body) chunks.push(c as Buffer);
+  return Buffer.concat(chunks);
+}
+
+/** For tools (ffmpeg) that fetch Drive URLs themselves. */
+export async function mediaUrlWithToken(fileId: string): Promise<{ url: string; token: string }> {
+  const token = await client().auth.getAccessToken();
+  if (!token) throw new Error("Could not get Drive access token");
+  return { url: `https://www.googleapis.com/drive/v3/files/${fileId}?alt=media&supportsAllDrives=true`, token };
+}
