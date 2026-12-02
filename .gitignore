@@ -4,3 +4,5 @@ node_modules
 *.log
 /tmp
 service-account.json
+storage
+*.tsbuildinfo

@@ -6,8 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "worker": "tsx src/worker/index.ts",
-    "db:migrate": "tsx src/db/migrate.ts",
+    "worker": "tsx --env-file-if-exists=.env src/worker/index.ts",
+    "db:migrate": "tsx --env-file-if-exists=.env src/db/migrate.ts",
     "db:generate": "drizzle-kit generate",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"

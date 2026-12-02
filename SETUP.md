@@ -37,7 +37,7 @@ openssl rand -base64 32   # SESSION_SECRET
 openssl rand -base64 32   # NEXTAUTH_SECRET
 ```
 
-Leave the database and S3 values as they are for local use: docker compose provides Postgres and MinIO.
+Leave the database and storage values as they are for local use: docker compose provides Postgres, and thumbnails/ZIPs go in a `storage/` folder in the project.
 
 ## 3. Run locally
 
@@ -47,7 +47,6 @@ docker compose up --build
 
 - Site: <http://localhost:3000> (portfolio)
 - Admin: <http://localhost:3000/admin> → Sign in with Google
-- MinIO console (local thumbnail storage): <http://localhost:9001> (minio / minio-secret)
 
 Create a gallery: **Admin → New gallery** → paste the Drive folder link. The worker indexes the folder and makes previews in the background (refresh after a minute). Then send the client the `/g/<slug>` link and password.
 
@@ -55,10 +54,10 @@ Portfolio: put album folders inside one "Portfolio" folder, share it with the se
 
 ### Without Docker for the app (optional)
 
-Install `ffmpeg`, `libheif` (`brew install ffmpeg libheif`) and Node 22, keep Postgres + MinIO in Docker:
+Install `ffmpeg`, `libheif` (`brew install ffmpeg libheif`) and Node 22, keep only Postgres in Docker:
 
 ```bash
-docker compose up postgres minio minio-init
+docker compose up -d postgres
 npm install
 npm run db:migrate
 npm run dev        # terminal 1: web
