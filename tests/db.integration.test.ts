@@ -36,7 +36,7 @@ let m: {
 
 beforeAll(async () => {
   const port = 55000 + Math.floor(Math.random() * 1000);
-  pg = new EmbeddedPostgres({ databaseDir: mkdtempSync(path.join(tmpdir(), "pgit-")), user: "postgres", password: "pw", port, persistent: false, createPostgresUser: true, onLog: () => {} });
+  pg = new EmbeddedPostgres({ databaseDir: mkdtempSync(path.join(tmpdir(), "pgit-")), user: "postgres", password: "pw", port, persistent: false, createPostgresUser: process.getuid?.() === 0, onLog: () => {} });
   await pg.initialise();
   await pg.start();
   await pg.createDatabase("photo");
