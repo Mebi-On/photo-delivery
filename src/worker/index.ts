@@ -9,7 +9,7 @@ import { boss, Q } from "../lib/jobs";
 import { syncCollection, syncPortfolio } from "../lib/sync";
 import { loadDecodable } from "../lib/sources";
 import { makeDerivatives, videoFrame, shutdownTools } from "../lib/media";
-import { mediaUrlWithToken } from "../lib/drive";
+import { mediaRequest } from "../lib/drive";
 import { putObject, putStream, deleteObject } from "../lib/storage";
 import { planDownload, zipFileName, type Format } from "../lib/download-plan";
 import { buildZip } from "../lib/zip";
@@ -23,8 +23,8 @@ async function makeThumbs(itemId: string) {
   try {
     let source: Buffer;
     if (item.kind === "VIDEO") {
-      const { url, token } = await mediaUrlWithToken(item.driveFileId);
-      source = await videoFrame(url, token);
+      const { url, headers } = await mediaRequest(item.driveFileId);
+      source = await videoFrame(url, headers);
     } else {
       source = (await loadDecodable(item)).image;
     }

@@ -8,10 +8,12 @@ function req(name: string): string {
 export const env = {
   get DATABASE_URL() { return req("DATABASE_URL"); },
   get SESSION_SECRET() { return req("SESSION_SECRET"); },
-  get ADMIN_EMAIL() { return req("ADMIN_EMAIL").toLowerCase(); },
-  /** Either the JSON itself or a path to the key file. */
+  get ADMIN_PASSWORD() { return req("ADMIN_PASSWORD"); },
+  /** API key for reading Drive folders shared as "Anyone with the link". */
+  get GOOGLE_API_KEY() { return process.env.GOOGLE_API_KEY || undefined; },
+  /** Optional, for private folders: service account JSON itself or a path to the key file. */
   get GOOGLE_SERVICE_ACCOUNT() {
-    return process.env.GOOGLE_SERVICE_ACCOUNT_JSON ?? process.env.GOOGLE_SERVICE_ACCOUNT_FILE ?? req("GOOGLE_SERVICE_ACCOUNT_FILE");
+    return process.env.GOOGLE_SERVICE_ACCOUNT_JSON || process.env.GOOGLE_SERVICE_ACCOUNT_FILE || undefined;
   },
   get S3_ENDPOINT() { return process.env.S3_ENDPOINT || undefined; },
   get S3_REGION() { return process.env.S3_REGION || "auto"; },

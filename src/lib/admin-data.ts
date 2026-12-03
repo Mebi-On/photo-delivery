@@ -17,7 +17,7 @@ export async function galleryAdminData(id: string) {
 
   const visitors = await db.select({
     id: schema.visitors.id, name: schema.visitors.name, email: schema.visitors.email, createdAt: schema.visitors.createdAt, lastSeenAt: schema.visitors.lastSeenAt,
-    stars: sql<number>`(select count(*)::int from stars s where s.visitor_id = ${schema.visitors.id})`,
+    stars: sql<number>`(select count(*)::int from stars s where s.visitor_id = visitors.id)`,
   }).from(schema.visitors).where(eq(schema.visitors.collectionId, id)).orderBy(desc(schema.visitors.lastSeenAt));
 
   const starRows = itemIds.length ? await db.select({ visitorId: schema.stars.visitorId, itemId: schema.stars.itemId })
@@ -62,3 +62,13 @@ export async function starsCsv(collectionId: string, visitorId?: string | null):
   return lines.join("\n") + "\n";
 }
 
+
+export async function listGalleriesForAdmin() {
+  return db.select({
+    id: schema.collections.id, name: schema.collections.name, slug: schema.collections.slug,
+    expiresAt: schema.collections.expiresAt, syncError: schema.collections.syncError,
+    photos: sql<number>`(select count(*)::int from media_items m where m.collection_id = collections.id and m.removed_at is null)`,
+    visitors: sql<number>`(select count(*)::int from visitors v where v.collection_id = collections.id)`,
+    unread: sql<number>`(select count(*)::int from comments c join media_items m on m.id = c.item_id where m.collection_id = collections.id and not c.read_by_admin)`,
+  }).from(schema.collections).where(eq(schema.collections.type, "GALLERY")).orderBy(desc(schema.collections.createdAt));
+}

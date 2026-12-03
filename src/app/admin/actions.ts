@@ -6,7 +6,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db, schema } from "@/db";
 import { requireAdmin } from "@/lib/auth";
-import { getFolder, parseFolderId } from "@/lib/drive";
+import { folderAccessError, getFolder, parseFolderId } from "@/lib/drive";
 import { enqueueSync, enqueuePortfolioSync } from "@/lib/jobs";
 import { slugify, uniqueSlug } from "@/lib/slug";
 import { FORMATS } from "@/lib/download-plan";
@@ -33,7 +33,7 @@ export async function createGallery(_prev: AdminFormState, form: FormData): Prom
   if (!name) return { error: "Name is required" };
   if (!folderId) return { error: "That doesn't look like a Google Drive folder link" };
   try { await getFolder(folderId); }
-  catch { return { error: "Can't open that folder. Did you share it with the service account email (shown on the admin home page)?" }; }
+  catch { return { error: folderAccessError() }; }
 
   const slug = await uniqueSlug(slugify(String(form.get("slug") || name)));
   const password = String(form.get("password") ?? "");
@@ -61,7 +61,7 @@ export async function updateGallery(id: string, _prev: AdminFormState, form: For
     const fid = parseFolderId(folderInput);
     if (!fid) return { error: "That doesn't look like a Google Drive folder link" };
     if (fid !== current.driveFolderId) {
-      try { await getFolder(fid); } catch { return { error: "Can't open that folder — is it shared with the service account?" }; }
+      try { await getFolder(fid); } catch { return { error: folderAccessError() }; }
       driveFolderId = fid;
     }
   }
@@ -115,7 +115,7 @@ export async function setPortfolioFolder(_prev: AdminFormState, form: FormData):
   await requireAdmin();
   const fid = parseFolderId(String(form.get("folder") ?? ""));
   if (!fid) return { error: "That doesn't look like a Google Drive folder link" };
-  try { await getFolder(fid); } catch { return { error: "Can't open that folder — is it shared with the service account?" }; }
+  try { await getFolder(fid); } catch { return { error: folderAccessError() }; }
   await db.insert(schema.settings).values({ key: PORTFOLIO_SETTING, value: fid }).onConflictDoUpdate({ target: schema.settings.key, set: { value: fid } });
   await enqueuePortfolioSync();
   revalidatePath("/admin/portfolio");

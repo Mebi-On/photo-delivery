@@ -11,7 +11,7 @@ const pwCookie = (id: string) => `pw_${id}`;
 const visCookie = (id: string) => `vis_${id}`;
 const DAY = 24 * 3600_000;
 /** Secure cookies only when the site is served over https (Safari drops them on http://localhost). */
-const secureCookies = () => (process.env.NEXTAUTH_URL ?? "").startsWith("https://");
+const secureCookies = () => (process.env.APP_URL ?? "").startsWith("https://");
 
 export interface GalleryContext {
   state: GalleryState;

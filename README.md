@@ -4,7 +4,7 @@ Client photo delivery from Google Drive, with a public portfolio.
 
 - **Client galleries** (`/g/<slug>`): a Drive folder per gallery (subfolders become sections), optional password, name + email sign-in, stars, comments, multi-select downloads in Original / Original RAW / JPEG / PNG / WebP at full or web size. 2+ files are delivered as a ZIP; large converted sets are prepared in the background.
 - **Portfolio** (`/`, `/p/<album>`): subfolders of one Drive folder, view only.
-- **Admin** (`/admin`): Google sign-in limited to your email. Galleries, settings, comments inbox, stars by person + CSV export, download log, visitors, portfolio order and covers.
+- **Admin** (`/admin`): protected by a password from `.env`. Galleries, settings, comments inbox, stars by person + CSV export, download log, visitors, portfolio order and covers.
 - Supports JPEG/PNG/WebP/TIFF, HEIC, RAW (embedded previews) and video.
 
 Styling is intentionally absent: this is the functional base.
@@ -13,7 +13,7 @@ Styling is intentionally absent: this is the functional base.
 
 ## Stack
 
-Next.js 15 (App Router) · TypeScript · PostgreSQL + Drizzle ORM · pg-boss (background jobs in Postgres) · sharp, libheif, exiftool, ffmpeg · local folder or S3-compatible storage (Cloudflare R2) · Google Drive API via a service account.
+Next.js 15 (App Router) · TypeScript · PostgreSQL + Drizzle ORM · pg-boss (background jobs in Postgres) · sharp, libheif, exiftool, ffmpeg · local folder or S3-compatible storage (Cloudflare R2) · Google Drive API (API key for "anyone with the link" folders, optional service account).
 
 ## Layout
 

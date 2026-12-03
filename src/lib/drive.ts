@@ -1,3 +1,9 @@
+/**
+ * Google Drive access. Two modes:
+ * - API key (default): reads folders shared as "Anyone with the link can view".
+ * - Service account (optional): reads private folders shared with its email.
+ * If both are configured, the service account is used.
+ */
 import { google, type drive_v3 } from "googleapis";
 import { readFileSync } from "node:fs";
 import type { Readable } from "node:stream";
@@ -6,23 +12,43 @@ import type { DriveFile } from "./sync-plan";
 
 const FOLDER = "application/vnd.google-apps.folder";
 
-let cached: { drive: drive_v3.Drive; auth: InstanceType<typeof google.auth.GoogleAuth> } | null = null;
+type Mode =
+  | { kind: "service"; drive: drive_v3.Drive; auth: InstanceType<typeof google.auth.GoogleAuth>; email: string | null }
+  | { kind: "key"; drive: drive_v3.Drive; key: string };
 
-function client() {
+let cached: Mode | null = null;
+
+function client(): Mode {
   if (cached) return cached;
-  const raw = env.GOOGLE_SERVICE_ACCOUNT.trim();
-  const credentials = JSON.parse(raw.startsWith("{") ? raw : readFileSync(raw, "utf8"));
-  const auth = new google.auth.GoogleAuth({ credentials, scopes: ["https://www.googleapis.com/auth/drive.readonly"] });
-  cached = { auth, drive: google.drive({ version: "v3", auth }) };
+  const sa = env.GOOGLE_SERVICE_ACCOUNT?.trim();
+  if (sa) {
+    const credentials = JSON.parse(sa.startsWith("{") ? sa : readFileSync(sa, "utf8"));
+    const auth = new google.auth.GoogleAuth({ credentials, scopes: ["https://www.googleapis.com/auth/drive.readonly"] });
+    cached = { kind: "service", auth, drive: google.drive({ version: "v3", auth }), email: credentials.client_email ?? null };
+  } else if (env.GOOGLE_API_KEY) {
+    cached = { kind: "key", key: env.GOOGLE_API_KEY, drive: google.drive({ version: "v3", auth: env.GOOGLE_API_KEY }) };
+  } else {
+    throw new Error("Set GOOGLE_API_KEY in .env (see SETUP.md)");
+  }
   return cached;
 }
 
-/** The address the photographer shares folders with. */
-export function serviceAccountEmail(): string | null {
+/** What the admin pages tell the photographer to do with a folder. */
+export function sharingInstructions(): string {
   try {
-    const raw = env.GOOGLE_SERVICE_ACCOUNT.trim();
-    return JSON.parse(raw.startsWith("{") ? raw : readFileSync(raw, "utf8")).client_email ?? null;
-  } catch { return null; }
+    const c = client();
+    return c.kind === "key"
+      ? 'In Google Drive, set the folder to "Anyone with the link can view", then paste its link.'
+      : `Share the folder (Viewer) with ${c.email ?? "the service account"}, then paste its link.`;
+  } catch (e) {
+    return e instanceof Error ? e.message : String(e);
+  }
+}
+
+export function folderAccessError(): string {
+  return client().kind === "key"
+    ? `Can't open that folder. Make sure its sharing is set to "Anyone with the link can view".`
+    : "Can't open that folder. Is it shared with the service account?";
 }
 
 /** Accepts a Drive folder URL in any of its usual shapes, or a bare id. */
@@ -106,8 +132,11 @@ export async function downloadFile(fileId: string): Promise<Buffer> {
 }
 
 /** For tools (ffmpeg) that fetch Drive URLs themselves. */
-export async function mediaUrlWithToken(fileId: string): Promise<{ url: string; token: string }> {
-  const token = await client().auth.getAccessToken();
+export async function mediaRequest(fileId: string): Promise<{ url: string; headers: Record<string, string> }> {
+  const c = client();
+  const base = `https://www.googleapis.com/drive/v3/files/${fileId}?alt=media&supportsAllDrives=true`;
+  if (c.kind === "key") return { url: `${base}&key=${encodeURIComponent(c.key)}`, headers: {} };
+  const token = await c.auth.getAccessToken();
   if (!token) throw new Error("Could not get Drive access token");
-  return { url: `https://www.googleapis.com/drive/v3/files/${fileId}?alt=media&supportsAllDrives=true`, token };
+  return { url: base, headers: { Authorization: `Bearer ${token}` } };
 }

@@ -21,9 +21,7 @@ services:
       DATABASE_URL: postgres://photo:photo@postgres:5432/photo
       STORAGE_DRIVER: local
       STORAGE_DIR: /data/storage
-      GOOGLE_SERVICE_ACCOUNT_FILE: /secrets/service-account.json
     volumes: &appvolumes
-      - ./service-account.json:/secrets/service-account.json:ro
       - storage:/data/storage
     ports: ["3000:3000"]
     depends_on:

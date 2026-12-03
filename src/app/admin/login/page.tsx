@@ -1,21 +1,18 @@
 "use client";
 
-import { signIn, signOut } from "next-auth/react";
-import { useSearchParams } from "next/navigation";
-import { Suspense } from "react";
+import { useActionState } from "react";
+import { login } from "./actions";
 
-function Login() {
-  const error = useSearchParams().get("error");
+export default function LoginPage() {
+  const [state, action, pending] = useActionState(login, undefined);
   return (
     <main>
       <h1>Photographer login</h1>
-      {error && <p role="alert">That Google account is not allowed to manage this site.</p>}
-      <button onClick={() => signIn("google", { callbackUrl: "/admin" })}>Sign in with Google</button>{" "}
-      <button onClick={() => signOut({ callbackUrl: "/admin/login" })}>Sign out</button>
+      <form action={action}>
+        <label>Admin password <input type="password" name="password" required autoFocus /></label>{" "}
+        <button disabled={pending}>Log in</button>
+        {state?.error && <p role="alert">{state.error}</p>}
+      </form>
     </main>
   );
-}
-
-export default function LoginPage() {
-  return <Suspense><Login /></Suspense>;
 }

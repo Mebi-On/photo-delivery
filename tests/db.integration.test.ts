@@ -158,3 +158,12 @@ describe("password rate limit", () => {
     expect(await m.rl.passwordAttemptAllowed("1.2.3.4", "g2")).toBe(true);
   });
 });
+
+describe("admin queries", () => {
+  it("gallery list counts photos, visitors and unread comments", async () => {
+    const list = await m.admin.listGalleriesForAdmin();
+    const ada = list.find((g) => g.slug === "ada")!;
+    expect(ada).toMatchObject({ photos: 3, visitors: 2, unread: 1 });
+    expect(list.find((g) => g.slug === "weddings")).toBeUndefined(); // albums aren't galleries
+  });
+});

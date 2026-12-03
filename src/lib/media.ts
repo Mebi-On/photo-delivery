@@ -127,8 +127,9 @@ export async function extractRawPreview(buf: Buffer, fileName = "in.raw"): Promi
 }
 
 /** First usable frame of a video as JPEG, read straight from a URL (no full download). */
-export async function videoFrame(url: string, bearer: string): Promise<Buffer> {
-  const args = (ss: string) => ["-v", "error", "-headers", `Authorization: Bearer ${bearer}\r\n`, "-ss", ss, "-i", url, "-frames:v", "1", "-f", "image2pipe", "-vcodec", "mjpeg", "-"];
+export async function videoFrame(url: string, headers: Record<string, string> = {}): Promise<Buffer> {
+  const h = Object.entries(headers).map(([k, v]) => `${k}: ${v}\r\n`).join("");
+  const args = (ss: string) => ["-v", "error", ...(h ? ["-headers", h] : []), "-ss", ss, "-i", url, "-frames:v", "1", "-f", "image2pipe", "-vcodec", "mjpeg", "-"];
   let frame = await run("ffmpeg", args("1"), { stdout: true }).catch(() => Buffer.alloc(0));
   if (frame.length === 0) frame = await run("ffmpeg", args("0"), { stdout: true });
   return frame;
