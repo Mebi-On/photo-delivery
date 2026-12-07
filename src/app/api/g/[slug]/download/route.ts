@@ -34,7 +34,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
   if (!items.length) return new Response("Nothing selected", { status: 400 });
   const plan = planDownload(items, choice.format);
 
-  const log = (mode: string) => db.insert(schema.downloadLogs).values({
+  // The download log is a record of what clients took; the photographer's own downloads aren't logged.
+  const log = async (mode: string) => ctx.admin && !ctx.visitor ? undefined : db.insert(schema.downloadLogs).values({
     collectionId: gallery.id, visitorId: ctx.visitor?.id ?? null, itemIds: items.map((i) => i.id), format: choice.format, size: choice.size, mode,
   });
 

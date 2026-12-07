@@ -5,6 +5,7 @@ import { galleryAdminData } from "@/lib/admin-data";
 import { Thumb } from "@/components/Thumb";
 import { AdminBar } from "../../AdminBar";
 import { AdminPhotoGrid } from "./AdminPhotoGrid";
+import { DownloadForm } from "@/components/DownloadForm";
 import { ActionForm } from "../../AdminForms";
 import { GallerySettingsFields } from "../../GallerySettingsFields";
 import { adminDeleteComment, adminReply, deleteGallery, markAllRead, resyncCollection, updateGallery } from "../../actions";
@@ -23,7 +24,8 @@ export default async function GalleryAdmin({ params, searchParams }: { params: P
   if (!data || data.gallery.type !== "GALLERY") notFound();
   const { gallery: g, itemById, comments, visitors, starsByVisitor, downloads, stats, photos } = data;
   const unread = comments.filter((c) => !c.readByAdmin).length;
-  const starredPhotos = photos.filter((p) => p.starredBy.length > 0).length;
+  const starredPhotos = photos.filter((p) => p.starredBy.length > 0 && !p.removed).length;
+  const allStarredIds = photos.filter((p) => p.starredBy.length > 0 && !p.removed).map((p) => p.id);
   const labels: Record<Tab, string> = {
     photos: `Photos (${stats.live})`, comments: `Comments${unread ? ` (${unread} new)` : ` (${comments.length})`}`,
     stars: `Stars (${starredPhotos})`, downloads: `Downloads (${downloads.length})`, visitors: `Visitors (${visitors.length})`, settings: "Settings",
@@ -100,21 +102,33 @@ export default async function GalleryAdmin({ params, searchParams }: { params: P
 
         {tab === "stars" && (
           <section>
-            <p><a href={`/admin/galleries/${g.id}/stars.csv`} className="btn">Export all starred files (CSV)</a></p>
-            {starsByVisitor.size === 0 && <p className="muted">No stars yet.</p>}
-            {visitors.filter((v) => starsByVisitor.has(v.id)).map((v) => (
-              <details key={v.id} open>
-                <summary><strong>{v.name}</strong> <span className="muted">{v.email}</span>: {starsByVisitor.get(v.id)!.length} starred · <a href={`/admin/galleries/${g.id}/stars.csv?visitor=${v.id}`}>CSV</a></summary>
-                <ul className="grid" style={{ margin: "10px 0 20px" }}>
-                  {starsByVisitor.get(v.id)!.map((it) => (
-                    <li key={it.id} className="tile">
-                      {it.removedAt ? <div className="thumb"><div className="placeholder">Removed from Drive</div></div> : <span className="thumb"><Thumb id={it.id} alt={it.fileName} /></span>}
-                      <div className="caption"><span className="name">{it.section ? `${it.section}/` : ""}{it.fileName}{it.rawFileName ? ` + ${it.rawFileName}` : ""}</span></div>
-                    </li>
-                  ))}
-                </ul>
-              </details>
-            ))}
+            {starsByVisitor.size === 0 ? <p className="muted">No stars yet.</p> : (
+              <div className="row" style={{ marginBottom: 16 }}>
+                <strong>All starred photos ({allStarredIds.length})</strong>
+                <DownloadForm slug={g.slug} itemIds={allStarredIds} label={`Download all starred (${allStarredIds.length}) as ZIP`} />
+                <a href={`/admin/galleries/${g.id}/stars.csv`} className="muted">or the list as CSV</a>
+              </div>
+            )}
+            {visitors.filter((v) => starsByVisitor.has(v.id)).map((v) => {
+              const theirs = starsByVisitor.get(v.id)!;
+              return (
+                <details key={v.id} open>
+                  <summary><strong>{v.name}</strong> <span className="muted">{v.email}</span>: {theirs.length} starred</summary>
+                  <div className="row" style={{ margin: "8px 0" }}>
+                    <DownloadForm slug={g.slug} itemIds={theirs.map((t) => t.id)} label={`Download ${v.name}'s starred as ZIP`} />
+                    <a href={`/admin/galleries/${g.id}/stars.csv?visitor=${v.id}`} className="muted">list as CSV</a>
+                  </div>
+                  <ul className="grid" style={{ margin: "10px 0 20px" }}>
+                    {theirs.map((it) => (
+                      <li key={it.id} className="tile">
+                        <span className="thumb"><Thumb id={it.id} alt={it.fileName} /></span>
+                        <div className="caption"><span className="name">{it.section ? `${it.section}/` : ""}{it.fileName}{it.rawFileName ? ` + ${it.rawFileName}` : ""}</span></div>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              );
+            })}
           </section>
         )}
 

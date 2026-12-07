@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { StarIcon } from "@/components/StarIcon";
 import { toColumns, COLUMN_WIDTH } from "@/lib/masonry";
+import { DownloadForm } from "@/components/DownloadForm";
 
 export interface AdminPhoto {
   id: string;
@@ -24,6 +25,22 @@ export function AdminPhotoGrid({ photos, slug }: { photos: AdminPhoto[]; slug: s
   const [cols, setCols] = useState(4);
   const [ratios, setRatios] = useState<Record<string, number>>({});
   const [broken, setBroken] = useState<Set<string>>(new Set());
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [lastClicked, setLastClicked] = useState<string | null>(null);
+  const live = photos.filter((p) => !p.removed);
+
+  // Changing the filter tab clears the selection.
+  useEffect(() => setSelected(new Set()), [photos]);
+
+  const onTileClick = (e: React.MouseEvent, id: string) => {
+    if (e.shiftKey && lastClicked) {
+      const ids = live.map((p) => p.id);
+      const [a, b] = [ids.indexOf(lastClicked), ids.indexOf(id)].sort((x, y) => x - y);
+      if (a >= 0) { setSelected((s) => new Set([...s, ...ids.slice(a, b + 1)])); return; }
+    }
+    setSelected((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+    setLastClicked(id);
+  };
 
   useEffect(() => {
     const el = wrapRef.current;
@@ -38,14 +55,30 @@ export function AdminPhotoGrid({ photos, slug }: { photos: AdminPhoto[]; slug: s
   const ratioOf = (p: AdminPhoto) => ratios[p.id] ?? (p.width && p.height ? p.width / p.height : 1.5);
 
   return (
-    <div ref={wrapRef} className="masonry" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
+    <div ref={wrapRef}>
+    {live.length > 0 && (
+      <div className="toolbar">
+        <div className="row">
+          <span className="count-pill">{selected.size} selected</span>
+          <button type="button" onClick={() => setSelected(new Set(live.map((p) => p.id)))}>Select all</button>
+          <button type="button" onClick={() => setSelected(new Set(live.filter((p) => p.starredBy.length).map((p) => p.id)))}>Select starred</button>
+          <button type="button" onClick={() => setSelected(new Set())} disabled={selected.size === 0}>Clear</button>
+          <span className="spacer" />
+          <DownloadForm slug={slug} itemIds={[...selected]} />
+        </div>
+        <p className="muted hint">Click photos to select · Shift-click for a range · Double-click to open</p>
+      </div>
+    )}
+    <div className="masonry" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
       {toColumns(photos, cols, ratioOf).map((column, ci) => (
         <div className="mcol" key={ci}>
           {column.map((p) => {
             const r = ratioOf(p);
             return (
-              <div key={p.id} className="jtile admin-tile">
-                <a href={p.removed ? undefined : `/g/${slug}/i/${p.id}`} target="_blank" className="jbox" style={{ aspectRatio: String(r), display: "block" }}>
+              <div key={p.id} className={`jtile admin-tile${selected.has(p.id) ? " selected" : ""}`}
+                onClick={(e) => { if (!p.removed) onTileClick(e, p.id); }}
+                onDoubleClick={() => { if (!p.removed) window.open(`/g/${slug}/i/${p.id}`, "_blank"); }}>
+                <div className="jbox" style={{ aspectRatio: String(r) }}>
                   {p.removed || broken.has(p.id)
                     ? <div className="placeholder">{p.removed ? "Removed from Drive" : "No preview"}<br />{p.fileName}</div>
                     : (
@@ -65,7 +98,8 @@ export function AdminPhotoGrid({ photos, slug }: { photos: AdminPhoto[]; slug: s
                         }}
                         onError={() => setBroken((b) => new Set(b).add(p.id))} />
                     )}
-                </a>
+                </div>
+                {selected.has(p.id) && <span className="check" aria-hidden>✓</span>}
                 {p.starredBy.length > 0 && <span className="admin-star" title={`Starred by ${p.starredBy.join(", ")}`}><StarIcon on /></span>}
                 {p.kind === "VIDEO" && <span className="badge">▶ Video</span>}
                 {p.kind !== "VIDEO" && p.hasRaw && <span className="badge">RAW</span>}
@@ -79,6 +113,7 @@ export function AdminPhotoGrid({ photos, slug }: { photos: AdminPhoto[]; slug: s
           })}
         </div>
       ))}
+    </div>
     </div>
   );
 }

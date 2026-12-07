@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { sortItems } from "./order";
 
@@ -17,15 +17,16 @@ export async function galleryAdminData(id: string) {
 
   const visitors = await db.select({
     id: schema.visitors.id, name: schema.visitors.name, email: schema.visitors.email, createdAt: schema.visitors.createdAt, lastSeenAt: schema.visitors.lastSeenAt,
-    stars: sql<number>`(select count(*)::int from stars s where s.visitor_id = visitors.id)`,
+    stars: sql<number>`(select count(*)::int from stars s join media_items m on m.id = s.item_id where s.visitor_id = visitors.id and m.removed_at is null)`,
   }).from(schema.visitors).where(eq(schema.visitors.collectionId, id)).orderBy(desc(schema.visitors.lastSeenAt));
 
   const starRows = itemIds.length ? await db.select({ visitorId: schema.stars.visitorId, itemId: schema.stars.itemId })
     .from(schema.stars).where(inArray(schema.stars.itemId, itemIds)) : [];
+  // Stars on photos that were removed from Drive are kept in the database but not shown.
   const starsByVisitor = new Map<string, typeof items>();
   for (const s of starRows) {
     const it = itemById.get(s.itemId);
-    if (!it) continue;
+    if (!it || it.removedAt) continue;
     if (!starsByVisitor.has(s.visitorId)) starsByVisitor.set(s.visitorId, []);
     starsByVisitor.get(s.visitorId)!.push(it);
   }
@@ -48,6 +49,7 @@ export async function galleryAdminData(id: string) {
   const nameByVisitor = new Map(visitors.map((v) => [v.id, v.name]));
   const starrers = new Map<string, string[]>();
   for (const s of starRows) {
+    if (itemById.get(s.itemId)?.removedAt) continue;
     if (!starrers.has(s.itemId)) starrers.set(s.itemId, []);
     starrers.get(s.itemId)!.push(nameByVisitor.get(s.visitorId) ?? "?");
   }
@@ -72,11 +74,11 @@ export async function starsCsv(collectionId: string, visitorId?: string | null):
   }).from(schema.stars)
     .innerJoin(schema.visitors, eq(schema.stars.visitorId, schema.visitors.id))
     .innerJoin(schema.mediaItems, eq(schema.stars.itemId, schema.mediaItems.id))
-    .where(and(eq(schema.visitors.collectionId, collectionId), visitorId ? eq(schema.visitors.id, visitorId) : undefined));
+    .where(and(eq(schema.visitors.collectionId, collectionId), isNull(schema.mediaItems.removedAt), visitorId ? eq(schema.visitors.id, visitorId) : undefined));
   const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
   const sorted = sortItems(rows).sort((a, b) => a.email.localeCompare(b.email));
-  const lines = [["visitor", "email", "section", "file", "raw file", "removed from drive", "starred at"].map(esc).join(",")];
-  for (const r of sorted) lines.push([r.name, r.email, r.section, r.fileName, r.rawFileName, r.removedAt ? "yes" : "", r.starredAt.toISOString()].map(esc).join(","));
+  const lines = [["visitor", "email", "section", "file", "raw file", "starred at"].map(esc).join(",")];
+  for (const r of sorted) lines.push([r.name, r.email, r.section, r.fileName, r.rawFileName, r.starredAt.toISOString()].map(esc).join(","));
   return lines.join("\n") + "\n";
 }
 

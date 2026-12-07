@@ -105,7 +105,9 @@ describe("gallery sync against Postgres", () => {
     expect(await db.$count(schema.stars, eq(schema.stars.visitorId, visitorId))).toBe(1);
 
     const csv = await m.admin.starsCsv(galleryId);
-    expect(csv).toContain('"DSC_1.JPG","DSC_1.NEF","yes"');
+    expect(csv).not.toContain("DSC_1.JPG"); // stars on removed photos are hidden...
+    const hidden = await m.admin.galleryAdminData(galleryId);
+    expect(hidden!.starsByVisitor.size).toBe(0);
     const admin = await m.admin.galleryAdminData(galleryId);
     expect(admin!.stats).toMatchObject({ live: 2, removed: 1 });
     expect(admin!.comments[0].body).toBe("Love this one");
@@ -114,6 +116,7 @@ describe("gallery sync against Postgres", () => {
     await m.sync.syncCollection(galleryId);
     const back = (await m.data.loadGalleryItems(galleryId, visitorId)).find((i) => i.fileName === "DSC_1.JPG")!;
     expect(back).toMatchObject({ starredByMe: true, starCount: 2, commentCount: 1 });
+    expect(await m.admin.starsCsv(galleryId)).toContain('"DSC_1.JPG","DSC_1.NEF"'); // ...and come back with the photo
   });
 
   it("an edited file gets its thumbnail rebuilt", async () => {
