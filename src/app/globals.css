@@ -132,7 +132,7 @@ th { font-weight: 600; color: var(--muted); font-size: 13px; }
 .icon-btn:hover:not(:disabled) { background: #fff; transform: scale(1.08); }
 .star-btn { font-size: 18px; color: #888; }
 /* Starred: yellow filled star on a see-through button with a soft ring */
-.star-btn.on { background: rgba(0,0,0,.28); color: var(--star); border: 1.5px solid rgba(255,255,255,.55); box-shadow: none; text-shadow: 0 1px 2px rgba(0,0,0,.35); }
+.star-btn.on { background: rgba(0,0,0,.28); color: var(--star); font-size: 21px; border: 1.5px solid rgba(255,255,255,.55); box-shadow: none; text-shadow: 0 1px 2px rgba(0,0,0,.35); }
 .star-btn.on:hover:not(:disabled) { background: rgba(0,0,0,.4); }
 .star-btn:disabled { opacity: 1; cursor: default; }
 .jtile.starred .actions { opacity: 1; }
