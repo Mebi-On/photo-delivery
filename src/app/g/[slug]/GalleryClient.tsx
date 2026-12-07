@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import type { ItemView } from "@/lib/gallery-data";
 import { FileInfo } from "@/components/FileInfo";
 import { setStars } from "./actions";
+import { StarIcon } from "@/components/StarIcon";
+import { toColumns, COLUMN_WIDTH } from "@/lib/masonry";
 
 interface Props {
   slug: string;
@@ -14,21 +16,6 @@ interface Props {
   showComments: boolean;
   downloadsEnabled: boolean;
   formats: { value: string; label: string }[];
-}
-
-const COLUMN_WIDTH = 280;
-
-/** Spread items over columns, each going to the currently shortest column (keeps reading order roughly left-to-right). */
-function toColumns<T>(items: T[], cols: number, ratio: (t: T) => number): T[][] {
-  const out: T[][] = Array.from({ length: cols }, () => []);
-  const heights = new Array(cols).fill(0);
-  for (const it of items) {
-    let c = 0;
-    for (let i = 1; i < cols; i++) if (heights[i] < heights[c] - 0.01) c = i;
-    out[c].push(it);
-    heights[c] += 1 / ratio(it);
-  }
-  return out;
 }
 
 export function GalleryClient({ slug, items: initial, canStar, showStars, showComments, downloadsEnabled, formats }: Props) {
@@ -196,6 +183,12 @@ export function GalleryClient({ slug, items: initial, canStar, showStars, showCo
                       : (
                         <img
                           src={`/api/media/${item.id}/thumb`} alt={item.fileName} loading="lazy" decoding="async" draggable={false}
+                          ref={(im) => {
+                            if (!im || !im.complete) return;
+                            if (im.naturalWidth === 0) { if (!broken.has(item.id)) setBroken((b) => new Set(b).add(item.id)); return; }
+                            const nr = im.naturalWidth / im.naturalHeight;
+                            if (Math.abs(nr - r) > 0.01) setRatios((m) => (m[item.id] === nr ? m : { ...m, [item.id]: nr }));
+                          }}
                           onLoad={(e) => {
                             const im = e.currentTarget;
                             if (im.naturalWidth && im.naturalHeight) {
@@ -216,7 +209,7 @@ export function GalleryClient({ slug, items: initial, canStar, showStars, showCo
                     {showStars && (canStar || item.starCount > 0) && (
                       <button type="button" className={`icon-btn star-btn${item.starredByMe ? " on" : ""}`} disabled={!canStar}
                         onClick={() => star(item.id)} title={selected.has(item.id) && selected.size > 1 ? (item.starredByMe ? "Unstar all selected" : "Star all selected") : item.starredByMe ? "Unstar" : "Star"} aria-pressed={item.starredByMe}>
-                        {item.starredByMe ? "★" : "☆"}
+                        <StarIcon on={item.starredByMe} />
                       </button>
                     )}
                     <button type="button" className="icon-btn info-btn" title="File information" onClick={() => setInfoFor(infoFor === item.id ? null : item.id)}>ⓘ</button>

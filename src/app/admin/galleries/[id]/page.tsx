@@ -4,6 +4,7 @@ import { requireAdmin } from "@/lib/auth";
 import { galleryAdminData } from "@/lib/admin-data";
 import { Thumb } from "@/components/Thumb";
 import { AdminBar } from "../../AdminBar";
+import { AdminPhotoGrid } from "./AdminPhotoGrid";
 import { ActionForm } from "../../AdminForms";
 import { GallerySettingsFields } from "../../GallerySettingsFields";
 import { adminDeleteComment, adminReply, deleteGallery, markAllRead, resyncCollection, updateGallery } from "../../actions";
@@ -65,29 +66,7 @@ export default async function GalleryAdmin({ params, searchParams }: { params: P
               ))}
             </div>
             {shownPhotos.length === 0 && <p className="muted">Nothing here.</p>}
-            <ul className="grid">
-              {shownPhotos.map((p) => (
-                <li key={p.id} className="tile">
-                  {p.removed
-                    ? <div className="thumb"><div className="placeholder">Removed from Drive<br />{p.fileName}</div></div>
-                    : (
-                      <a href={`/g/${g.slug}/i/${p.id}`} target="_blank" className="thumb">
-                        <Thumb id={p.id} alt={p.fileName} label={p.kind === "VIDEO" ? "Video" : undefined} />
-                        {p.kind === "VIDEO" && <span className="badge">▶ Video</span>}
-                        {p.kind !== "VIDEO" && p.hasRaw && <span className="badge">+RAW</span>}
-                      </a>
-                    )}
-                  {p.starredBy.length > 0 && (
-                    <span className="star on readonly" title={`Starred by ${p.starredBy.join(", ")}`}><span className="icon">★</span>{p.starredBy.length}</span>
-                  )}
-                  <div className="caption">
-                    <span className="name" title={`${p.section ? p.section + "/" : ""}${p.fileName}`}>{p.fileName}</span>
-                    {p.comments > 0 && <span className={p.unread ? "new" : ""}>💬 {p.comments}</span>}
-                  </div>
-                  {p.starredBy.length > 0 && <div className="caption" style={{ paddingTop: 0 }}>★ {p.starredBy.join(", ")}</div>}
-                </li>
-              ))}
-            </ul>
+            <AdminPhotoGrid photos={shownPhotos} slug={g.slug} />
           </>
         )}
 

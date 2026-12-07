@@ -59,6 +59,7 @@ export async function galleryAdminData(id: string) {
   }
   const photos = sortItems(items).map((i) => ({
     id: i.id, fileName: i.fileName, section: i.section, kind: i.kind, hasRaw: !!i.rawDriveFileId, removed: !!i.removedAt,
+    width: i.width, height: i.height,
     thumbError: i.thumbError, starredBy: starrers.get(i.id) ?? [], comments: commentCount.get(i.id) ?? 0, unread: unreadCount.get(i.id) ?? 0,
   }));
   return { gallery, itemById, comments, visitors, starsByVisitor, downloads, stats, photos };
