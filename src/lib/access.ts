@@ -71,3 +71,15 @@ export async function itemAccess(itemId: string): Promise<{ item: MediaItem; col
   if (item.removedAt && !ctx.admin) return null;
   return { item, collection, visitor: ctx.visitor, admin: ctx.admin };
 }
+
+export const ADMIN_VISITOR_EMAIL = "photographer@admin.local";
+
+/** The admin's own "visitor" row, so the photographer can star while previewing. */
+export async function adminVisitor(galleryId: string, create: boolean): Promise<Visitor | null> {
+  const where = and(eq(schema.visitors.collectionId, galleryId), eq(schema.visitors.email, ADMIN_VISITOR_EMAIL));
+  const found = await db.query.visitors.findFirst({ where });
+  if (found || !create) return found ?? null;
+  const [row] = await db.insert(schema.visitors).values({ collectionId: galleryId, email: ADMIN_VISITOR_EMAIL, name: "Photographer" })
+    .onConflictDoUpdate({ target: [schema.visitors.collectionId, schema.visitors.email], set: { lastSeenAt: new Date() } }).returning();
+  return row;
+}

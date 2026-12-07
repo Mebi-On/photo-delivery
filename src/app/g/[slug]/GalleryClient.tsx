@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { ItemView } from "@/lib/gallery-data";
 import { FileInfo } from "@/components/FileInfo";
-import { toggleStar } from "./actions";
+import { setStars } from "./actions";
 
 interface Props {
   slug: string;
@@ -16,7 +16,20 @@ interface Props {
   formats: { value: string; label: string }[];
 }
 
-const ROW_HEIGHT = 220;
+const COLUMN_WIDTH = 280;
+
+/** Spread items over columns, each going to the currently shortest column (keeps reading order roughly left-to-right). */
+function toColumns<T>(items: T[], cols: number, ratio: (t: T) => number): T[][] {
+  const out: T[][] = Array.from({ length: cols }, () => []);
+  const heights = new Array(cols).fill(0);
+  for (const it of items) {
+    let c = 0;
+    for (let i = 1; i < cols; i++) if (heights[i] < heights[c] - 0.01) c = i;
+    out[c].push(it);
+    heights[c] += 1 / ratio(it);
+  }
+  return out;
+}
 
 export function GalleryClient({ slug, items: initial, canStar, showStars, showComments, downloadsEnabled, formats }: Props) {
   const router = useRouter();
@@ -30,8 +43,21 @@ export function GalleryClient({ slug, items: initial, canStar, showStars, showCo
   const [infoFor, setInfoFor] = useState<string | null>(null);
   const [ratios, setRatios] = useState<Record<string, number>>({});
   const [broken, setBroken] = useState<Set<string>>(new Set());
+  const [cols, setCols] = useState(4);
+  const wrapRef = useRef<HTMLDivElement>(null);
   const [, startTransition] = useTransition();
   useEffect(() => setReady(true), []);
+
+  // Number of columns follows the window width.
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const update = () => setCols(Math.max(2, Math.round(el.clientWidth / COLUMN_WIDTH)));
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   // Close the info panel when clicking elsewhere.
   useEffect(() => {
@@ -66,18 +92,26 @@ export function GalleryClient({ slug, items: initial, canStar, showStars, showCo
   const open = (id: string) => router.push(`/g/${slug}/i/${id}`);
   const selectMany = (ids: string[]) => setSelected((s) => new Set([...s, ...ids]));
 
-  const flip = (id: string) => setItems((all) => all.map((i) => (i.id === id ? { ...i, starredByMe: !i.starredByMe, starCount: i.starCount + (i.starredByMe ? -1 : 1) } : i)));
-  const star = (id: string) => {
-    flip(id); // optimistic
+  /** Star/unstar a set of photos: optimistic update, then the server's counts. */
+  const applyStars = (ids: string[], on: boolean) => {
+    const target = new Set(ids);
+    const before = items;
+    setItems((all) => all.map((i) => (target.has(i.id) && i.starredByMe !== on ? { ...i, starredByMe: on, starCount: i.starCount + (on ? 1 : -1) } : i)));
     startTransition(async () => {
       try {
-        const r = await toggleStar(slug, id);
-        setItems((all) => all.map((i) => (i.id === id ? { ...i, starredByMe: r.starred, starCount: r.count } : i)));
+        const counts = await setStars(slug, ids, on);
+        setItems((all) => all.map((i) => (i.id in counts ? { ...i, starredByMe: on, starCount: counts[i.id] } : i)));
       } catch {
-        flip(id);
-        alert("Could not save your star. Please try again.");
+        setItems(before);
+        alert("Could not save your stars. Please try again.");
       }
     });
+  };
+  /** Clicking the star on a selected photo stars the whole selection. */
+  const star = (id: string) => {
+    const item = items.find((i) => i.id === id)!;
+    const ids = selected.has(id) && selected.size > 1 ? [...selected] : [id];
+    applyStars(ids, !item.starredByMe);
   };
 
   const selectedItems = items.filter((i) => selected.has(i.id));
@@ -86,7 +120,7 @@ export function GalleryClient({ slug, items: initial, canStar, showStars, showCo
   const myStars = items.filter((i) => i.starredByMe).length;
 
   return (
-    <div>
+    <div ref={wrapRef}>
       {!ready && <p className="notice">Loading… If this message stays, refresh the page.</p>}
 
       <div className="toolbar">
@@ -95,6 +129,12 @@ export function GalleryClient({ slug, items: initial, canStar, showStars, showCo
           <button type="button" onClick={() => selectMany(visible.map((i) => i.id))}>Select all</button>
           {showStars && canStar && <button type="button" onClick={() => selectMany(items.filter((i) => i.starredByMe).map((i) => i.id))} disabled={myStars === 0}>Select starred ({myStars})</button>}
           <button type="button" onClick={() => setSelected(new Set())} disabled={selected.size === 0}>Clear</button>
+          {showStars && canStar && selected.size > 0 && (
+            <>
+              <button type="button" onClick={() => applyStars([...selected], true)}>★ Star selected</button>
+              <button type="button" onClick={() => applyStars([...selected], false)}>Unstar selected</button>
+            </>
+          )}
           {showStars && canStar && (
             <label className="row" style={{ gap: 6 }}><input type="checkbox" checked={onlyStarred} onChange={(e) => setOnlyStarred(e.target.checked)} /> Only starred</label>
           )}
@@ -132,15 +172,16 @@ export function GalleryClient({ slug, items: initial, canStar, showStars, showCo
               <button type="button" onClick={() => selectMany(sec.items.map((i) => i.id))}>Select section</button>
             </div>
           )}
-          <div className="justified">
-            {sec.items.map((item) => {
+          <div className="masonry" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
+            {toColumns(sec.items, cols, ratioOf).map((column, ci) => (
+              <div className="mcol" key={ci}>
+              {column.map((item) => {
               const r = ratioOf(item);
               const isSel = selected.has(item.id);
               return (
                 <div
                   key={item.id}
                   className={`jtile${isSel ? " selected" : ""}${item.starredByMe ? " starred" : ""}`}
-                  style={{ flexGrow: r, flexBasis: `${r * ROW_HEIGHT}px` }}
                   onClick={(e) => onTileClick(e, item.id)}
                   onDoubleClick={() => open(item.id)}
                   role="button"
@@ -174,7 +215,7 @@ export function GalleryClient({ slug, items: initial, canStar, showStars, showCo
                   <div className="actions" onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
                     {showStars && (canStar || item.starCount > 0) && (
                       <button type="button" className={`icon-btn star-btn${item.starredByMe ? " on" : ""}`} disabled={!canStar}
-                        onClick={() => star(item.id)} title={item.starredByMe ? "Unstar" : "Star"} aria-pressed={item.starredByMe}>
+                        onClick={() => star(item.id)} title={selected.has(item.id) && selected.size > 1 ? (item.starredByMe ? "Unstar all selected" : "Star all selected") : item.starredByMe ? "Unstar" : "Star"} aria-pressed={item.starredByMe}>
                         {item.starredByMe ? "★" : "☆"}
                       </button>
                     )}
@@ -196,7 +237,9 @@ export function GalleryClient({ slug, items: initial, canStar, showStars, showCo
                   )}
                 </div>
               );
-            })}
+              })}
+              </div>
+            ))}
           </div>
         </section>
       ))}

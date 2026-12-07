@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { getGalleryContext } from "@/lib/access";
+import { adminVisitor, getGalleryContext } from "@/lib/access";
 import { loadComments, loadGalleryItems } from "@/lib/gallery-data";
 import { FORMAT_LABELS, FORMATS } from "@/lib/download-plan";
 import { MediaView } from "@/components/MediaView";
@@ -18,7 +18,8 @@ export default async function ViewerPage({ params }: { params: Promise<{ slug: s
   if (ctx.state !== "ok") redirect(`/g/${slug}`);
   const g = ctx.gallery;
 
-  const items = await loadGalleryItems(g.id, ctx.visitor?.id ?? null);
+  const starrer = ctx.visitor ?? (ctx.admin ? await adminVisitor(g.id, false) : null);
+  const items = await loadGalleryItems(g.id, starrer?.id ?? null);
   const idx = items.findIndex((i) => i.id === itemId);
   if (idx === -1) notFound();
   const item = items[idx];
@@ -46,7 +47,7 @@ export default async function ViewerPage({ params }: { params: Promise<{ slug: s
         <div className="media"><MediaView item={item} /></div>
         <aside>
           {g.starsEnabled && (
-            <p><StarButton slug={slug} itemId={item.id} starred={item.starredByMe} count={item.starCount} canStar={!!ctx.visitor} /></p>
+            <p><StarButton slug={slug} itemId={item.id} starred={item.starredByMe} count={item.starCount} canStar={!!ctx.visitor || ctx.admin} /></p>
           )}
 
           <details>

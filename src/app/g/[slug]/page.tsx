@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { getGalleryContext } from "@/lib/access";
+import { adminVisitor, getGalleryContext } from "@/lib/access";
 import { loadGalleryItems } from "@/lib/gallery-data";
 import { syncIfStale } from "@/lib/sync";
 import { submitIdentity, submitPassword } from "./actions";
@@ -32,13 +32,14 @@ export default async function GalleryPage({ params }: { params: Promise<{ slug: 
   if (ctx.visitor && Date.now() - ctx.visitor.lastSeenAt.getTime() > 3600_000) {
     await db.update(schema.visitors).set({ lastSeenAt: new Date() }).where(eq(schema.visitors.id, ctx.visitor.id));
   }
-  const items = await loadGalleryItems(g.id, ctx.visitor?.id ?? null);
+  const starrer = ctx.visitor ?? (ctx.admin ? await adminVisitor(g.id, false) : null);
+  const items = await loadGalleryItems(g.id, starrer?.id ?? null);
   const formats = (ctx.admin ? [...FORMATS] : FORMATS.filter((f) => g.allowedFormats.includes(f))).map((f) => ({ value: f, label: FORMAT_LABELS[f] }));
 
   return (
     <main>
       {ctx.admin && !ctx.visitor && (
-        <p className="banner">Admin preview: this is what clients see. <Link href={`/admin/galleries/${g.id}`}>Back to managing this gallery</Link></p>
+        <p className="banner">Admin preview: this is what clients see. Your stars are saved as &quot;Photographer&quot;. <Link href={`/admin/galleries/${g.id}`}>Back to managing this gallery</Link></p>
       )}
       <h1>{g.name}</h1>
       <p className="muted">
@@ -50,7 +51,7 @@ export default async function GalleryPage({ params }: { params: Promise<{ slug: 
       <GalleryClient
         slug={slug}
         items={items}
-        canStar={!!ctx.visitor && g.starsEnabled}
+        canStar={(!!ctx.visitor || ctx.admin) && g.starsEnabled}
         showStars={g.starsEnabled}
         showComments={g.commentsEnabled}
         downloadsEnabled={g.downloadsEnabled || ctx.admin}

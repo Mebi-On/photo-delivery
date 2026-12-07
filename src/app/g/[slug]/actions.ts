@@ -1,11 +1,11 @@
 "use server";
 
 import bcrypt from "bcryptjs";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db, schema } from "@/db";
-import { clientIp, getGalleryContext, grantPassword, setVisitorCookie } from "@/lib/access";
+import { adminVisitor, clientIp, getGalleryContext, grantPassword, setVisitorCookie } from "@/lib/access";
 import { isValidEmail, normaliseEmail } from "@/lib/access-rules";
 import { passwordAttemptAllowed, recordFailedAttempt } from "@/lib/ratelimit";
 
@@ -51,16 +51,37 @@ async function itemInGallery(itemId: string, galleryId: string) {
   return db.query.mediaItems.findFirst({ where: and(eq(schema.mediaItems.id, itemId), eq(schema.mediaItems.collectionId, galleryId)) });
 }
 
-export async function toggleStar(slug: string, itemId: string): Promise<{ starred: boolean; count: number }> {
+/** The visitor stars are saved under: the client, or "Photographer" when the admin is previewing. */
+async function starringVisitor(slug: string) {
   const ctx = await requireVisitorContext(slug);
-  if (!ctx.visitor || !ctx.gallery!.starsEnabled) throw new Error("Starring is not available");
+  if (!ctx.gallery!.starsEnabled) throw new Error("Starring is not available");
+  const visitor = ctx.visitor ?? (ctx.admin ? await adminVisitor(ctx.gallery!.id, true) : null);
+  if (!visitor) throw new Error("Starring is not available");
+  return { ctx, visitor };
+}
+
+export async function toggleStar(slug: string, itemId: string): Promise<{ starred: boolean; count: number }> {
+  const { ctx, visitor } = await starringVisitor(slug);
   if (!(await itemInGallery(itemId, ctx.gallery!.id))) throw new Error("Not found");
-  const where = and(eq(schema.stars.visitorId, ctx.visitor.id), eq(schema.stars.itemId, itemId));
+  const where = and(eq(schema.stars.visitorId, visitor.id), eq(schema.stars.itemId, itemId));
   const existing = await db.query.stars.findFirst({ where });
   if (existing) await db.delete(schema.stars).where(where);
-  else await db.insert(schema.stars).values({ visitorId: ctx.visitor.id, itemId }).onConflictDoNothing();
+  else await db.insert(schema.stars).values({ visitorId: visitor.id, itemId }).onConflictDoNothing();
   const count = await db.$count(schema.stars, eq(schema.stars.itemId, itemId));
   return { starred: !existing, count };
+}
+
+/** Star or unstar many photos at once. Returns the new star count per photo. */
+export async function setStars(slug: string, itemIds: string[], starred: boolean): Promise<Record<string, number>> {
+  const { ctx, visitor } = await starringVisitor(slug);
+  const ids = (await db.select({ id: schema.mediaItems.id }).from(schema.mediaItems)
+    .where(and(eq(schema.mediaItems.collectionId, ctx.gallery!.id), inArray(schema.mediaItems.id, itemIds.slice(0, 5000))))).map((r) => r.id);
+  if (!ids.length) return {};
+  if (starred) await db.insert(schema.stars).values(ids.map((itemId) => ({ visitorId: visitor.id, itemId }))).onConflictDoNothing();
+  else await db.delete(schema.stars).where(and(eq(schema.stars.visitorId, visitor.id), inArray(schema.stars.itemId, ids)));
+  const counts: Record<string, number> = Object.fromEntries(ids.map((id) => [id, 0]));
+  for (const r of await db.select({ itemId: schema.stars.itemId, n: sql<number>`count(*)::int` }).from(schema.stars).where(inArray(schema.stars.itemId, ids)).groupBy(schema.stars.itemId)) counts[r.itemId] = r.n;
+  return counts;
 }
 
 export async function addComment(slug: string, itemId: string, form: FormData) {
