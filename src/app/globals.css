@@ -80,8 +80,8 @@ th { font-weight: 600; color: var(--muted); font-size: 13px; }
 }
 .star .icon { font-size: 20px; line-height: 1; color: #b0b0b6; transition: transform .12s; }
 .star:hover .icon { color: var(--star); transform: scale(1.15); }
-.star.on { background: var(--star); color: #3a2a00; }
-.star.on .icon { color: #fff; }
+.star.on { background: transparent; color: var(--fg); border: 1.5px solid rgba(245,180,0,.45); box-shadow: none; }
+.star.on .icon { color: var(--star); }
 .tile .star { position: absolute; top: 8px; right: 8px; }
 .star.readonly { cursor: default; }
 
@@ -131,7 +131,9 @@ th { font-weight: 600; color: var(--muted); font-size: 13px; }
 .icon-btn { width: 30px; height: 30px; padding: 0; border-radius: 50%; border: none; background: rgba(255,255,255,.92); color: #333; font-size: 16px; line-height: 30px; text-align: center; box-shadow: 0 1px 3px rgba(0,0,0,.3); }
 .icon-btn:hover:not(:disabled) { background: #fff; transform: scale(1.08); }
 .star-btn { font-size: 18px; color: #888; }
-.star-btn.on { background: var(--star); color: #fff; }
+/* Starred: yellow filled star on a see-through button with a soft ring */
+.star-btn.on { background: rgba(0,0,0,.28); color: var(--star); border: 1.5px solid rgba(255,255,255,.55); box-shadow: none; text-shadow: 0 1px 2px rgba(0,0,0,.35); }
+.star-btn.on:hover:not(:disabled) { background: rgba(0,0,0,.4); }
 .star-btn:disabled { opacity: 1; cursor: default; }
 .jtile.starred .actions { opacity: 1; }
 .jtile.starred:not(:hover):not(:focus-within) .actions .icon-btn:not(.star-btn) { display: none; }
