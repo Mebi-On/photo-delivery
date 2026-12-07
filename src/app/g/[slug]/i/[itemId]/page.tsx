@@ -6,6 +6,7 @@ import { FORMAT_LABELS, FORMATS } from "@/lib/download-plan";
 import { MediaView } from "@/components/MediaView";
 import { KeyNav } from "@/components/KeyNav";
 import { StarButton } from "./StarButton";
+import { FileInfo } from "@/components/FileInfo";
 import { addComment, deleteComment, editComment } from "../../actions";
 
 export const dynamic = "force-dynamic";
@@ -47,6 +48,11 @@ export default async function ViewerPage({ params }: { params: Promise<{ slug: s
           {g.starsEnabled && (
             <p><StarButton slug={slug} itemId={item.id} starred={item.starredByMe} count={item.starCount} canStar={!!ctx.visitor} /></p>
           )}
+
+          <details>
+            <summary className="muted">File information</summary>
+            <FileInfo item={item} />
+          </details>
 
           {(g.downloadsEnabled || ctx.admin) && formats.length > 0 && (
             <form method="post" action={`/api/g/${slug}/download`} className="form">

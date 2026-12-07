@@ -15,6 +15,13 @@ export interface ItemView {
   starCount: number;
   starredByMe: boolean;
   commentCount: number;
+  width: number | null;
+  height: number | null;
+  size: number;
+  modifiedTime: string;
+  mimeType: string;
+  rawFileName: string | null;
+  rawSize: number | null;
 }
 
 export async function loadGalleryItems(collectionId: string, visitorId: string | null): Promise<ItemView[]> {
@@ -33,6 +40,8 @@ export async function loadGalleryItems(collectionId: string, visitorId: string |
     playable: r.kind === "VIDEO" && isBrowserPlayable(r.fileName),
     hasThumb: !!r.thumbKey, thumbError: !!r.thumbError,
     starCount: starCounts.get(r.id) ?? 0, starredByMe: mine.has(r.id), commentCount: commentCounts.get(r.id) ?? 0,
+    width: r.width, height: r.height, size: r.size, modifiedTime: r.modifiedTime, mimeType: r.mimeType,
+    rawFileName: r.rawFileName, rawSize: r.rawSize,
   }));
 }
 

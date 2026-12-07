@@ -80,3 +80,14 @@ describe("ordering", () => {
     expect(sorted.map((s) => `${s.section}/${s.fileName}`)).toEqual(["A/DSC_2.jpg", "A/DSC_10.jpg", "B/1.jpg"]);
   });
 });
+
+describe("duplicates", () => {
+  it("hides the same file uploaded twice (same folder, name and size)", () => {
+    const items = planItems([f("A.JPG", "", { size: 500 }), f("A.JPG", "", { size: 500 }), f("A.JPG", "", { size: 500 })]);
+    expect(items).toHaveLength(1);
+  });
+  it("keeps same-name files that differ in size or folder", () => {
+    expect(planItems([f("A.JPG", "", { size: 500 }), f("A.JPG", "", { size: 501 })])).toHaveLength(2);
+    expect(planItems([f("A.JPG", "x", { size: 500 }), f("A.JPG", "y", { size: 500 })])).toHaveLength(2);
+  });
+});

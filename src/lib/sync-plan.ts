@@ -49,7 +49,15 @@ function plain(f: DriveFile, kind: FileClass, itemKey: string): PlannedItem {
  * folder become one item (JPEG shown, RAW offered as "Original RAW").
  * Videos never pair with images (e.g. iPhone Live Photos IMG_1.MOV + IMG_1.HEIC).
  */
-export function planItems(files: DriveFile[]): PlannedItem[] {
+export function planItems(all: DriveFile[]): PlannedItem[] {
+  // Drive allows identical names: treat same folder + name + size as the same photo uploaded twice.
+  const seenExact = new Set<string>();
+  const files = all.filter((f) => {
+    const k = `${f.section}/${f.name.toLowerCase()}#${f.size}`;
+    if (seenExact.has(k)) return false;
+    seenExact.add(k);
+    return true;
+  });
   const groups = new Map<string, { file: DriveFile; cls: FileClass }[]>();
   for (const f of files) {
     const cls = classify(f.name, f.mimeType);
