@@ -4,6 +4,7 @@ import { getAlbum } from "@/lib/portfolio-data";
 import { loadGalleryItems } from "@/lib/gallery-data";
 import { groupBySection } from "@/lib/order";
 import { syncIfStale } from "@/lib/sync";
+import { Thumb } from "@/components/Thumb";
 
 export const dynamic = "force-dynamic";
 
@@ -20,13 +21,13 @@ export default async function AlbumPage({ params }: { params: Promise<{ album: s
       {groupBySection(items).map((sec) => (
         <section key={sec.section || "_root"}>
           {sec.section && <h2>{sec.section}</h2>}
-          <ul>
+          <ul className="grid">
             {sec.items.map((it) => (
-              <li key={it.id}>
-                <Link href={`/p/${a.slug}/${it.id}`}>
-                  {it.hasThumb ? <img src={`/api/media/${it.id}/thumb`} alt={it.fileName} loading="lazy" width={240} /> : <span>[preparing preview]</span>}
+              <li key={it.id} className="tile">
+                <Link href={`/p/${a.slug}/${it.id}`} className="thumb">
+                  <Thumb id={it.id} alt={it.fileName} />
+                  {it.kind === "VIDEO" && <span className="badge">▶ Video</span>}
                 </Link>
-                {it.kind === "VIDEO" && " (video)"}
               </li>
             ))}
           </ul>

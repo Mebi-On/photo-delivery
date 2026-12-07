@@ -3,6 +3,7 @@ import { getObject } from "@/lib/storage";
 import { streamFile } from "@/lib/drive";
 import { toWeb } from "@/lib/http";
 import { videoMime } from "@/lib/media-types";
+import { ensureThumbs } from "@/lib/thumbs";
 
 export const dynamic = "force-dynamic";
 
@@ -15,8 +16,10 @@ export async function GET(req: Request, { params }: { params: Promise<{ itemId: 
   const cache = collection.type === "ALBUM" ? "public, max-age=3600" : "private, max-age=86400";
 
   if (variant === "thumb" || variant === "preview") {
-    const key = variant === "thumb" ? item.thumbKey : item.previewKey;
-    if (!key) return new Response("Still processing", { status: 404, headers: { "Cache-Control": "no-store" } });
+    let row = item;
+    if (!row.thumbKey && !row.thumbError) row = (await ensureThumbs(row)) ?? row; // make it now rather than wait for the worker
+    const key = variant === "thumb" ? row.thumbKey : row.previewKey;
+    if (!key) return new Response("No preview", { status: 404, headers: { "Cache-Control": "no-store" } });
     const obj = await getObject(key);
     return new Response(obj.body, { headers: { "Content-Type": "image/webp", "Cache-Control": cache, ...(obj.length ? { "Content-Length": String(obj.length) } : {}) } });
   }

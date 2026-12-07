@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { listGalleriesForAdmin } from "@/lib/admin-data";
 import { requireAdmin } from "@/lib/auth";
-import { logout } from "./login/actions";
+import { AdminBar } from "./AdminBar";
 import { sharingInstructions } from "@/lib/drive";
 
 export const dynamic = "force-dynamic";
@@ -11,10 +11,11 @@ export default async function AdminHome() {
   const galleries = await listGalleriesForAdmin();
 
   return (
+    <>
+    <AdminBar />
     <main>
-      <h1>Admin</h1>
-      <p><Link href="/admin/galleries/new">+ New gallery</Link> · <Link href="/admin/portfolio">Portfolio</Link> · <form action={logout} style={{ display: "inline" }}><button>Log out</button></form></p>
-      <p>{sharingInstructions()}</p>
+      <div className="row"><h1>Galleries</h1><span className="spacer" /><Link href="/admin/galleries/new" className="btn primary">+ New gallery</Link></div>
+      <p className="muted">{sharingInstructions()}</p>
       <table>
         <thead><tr><th>Gallery</th><th>Client link</th><th>Photos</th><th>Visitors</th><th>Unread comments</th><th>Expires</th><th>Status</th></tr></thead>
         <tbody>
@@ -24,14 +25,15 @@ export default async function AdminHome() {
               <td><a href={`/g/${g.slug}`}>/g/{g.slug}</a></td>
               <td>{g.photos}</td>
               <td>{g.visitors}</td>
-              <td>{g.unread > 0 ? <strong>{g.unread}</strong> : 0}</td>
+              <td>{g.unread > 0 ? <span className="new">{g.unread} new</span> : 0}</td>
               <td>{g.expiresAt ? g.expiresAt.toLocaleDateString() : "never"}{g.expiresAt && g.expiresAt < new Date() ? " (expired)" : ""}</td>
-              <td>{g.syncError ? `Sync error: ${g.syncError}` : "OK"}</td>
+              <td>{g.syncError ? <span className="error">Sync error: {g.syncError}</span> : "OK"}</td>
             </tr>
           ))}
         </tbody>
       </table>
       {galleries.length === 0 && <p>No galleries yet.</p>}
     </main>
+    </>
   );
 }

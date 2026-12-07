@@ -44,7 +44,24 @@ export async function galleryAdminData(id: string) {
     pendingThumbs: live.filter((i) => i.thumbFor !== i.modifiedTime).length,
     thumbErrors: live.filter((i) => i.thumbError).length,
   };
-  return { gallery, itemById, comments, visitors, starsByVisitor, downloads, stats };
+  // Per-photo view for the admin Photos tab: who starred it, how many comments.
+  const nameByVisitor = new Map(visitors.map((v) => [v.id, v.name]));
+  const starrers = new Map<string, string[]>();
+  for (const s of starRows) {
+    if (!starrers.has(s.itemId)) starrers.set(s.itemId, []);
+    starrers.get(s.itemId)!.push(nameByVisitor.get(s.visitorId) ?? "?");
+  }
+  const commentCount = new Map<string, number>();
+  const unreadCount = new Map<string, number>();
+  for (const c of comments) {
+    commentCount.set(c.itemId, (commentCount.get(c.itemId) ?? 0) + 1);
+    if (!c.readByAdmin) unreadCount.set(c.itemId, (unreadCount.get(c.itemId) ?? 0) + 1);
+  }
+  const photos = sortItems(items).map((i) => ({
+    id: i.id, fileName: i.fileName, section: i.section, kind: i.kind, hasRaw: !!i.rawDriveFileId, removed: !!i.removedAt,
+    thumbError: i.thumbError, starredBy: starrers.get(i.id) ?? [], comments: commentCount.get(i.id) ?? 0, unread: unreadCount.get(i.id) ?? 0,
+  }));
+  return { gallery, itemById, comments, visitors, starsByVisitor, downloads, stats, photos };
 }
 
 export async function starsCsv(collectionId: string, visitorId?: string | null): Promise<string> {

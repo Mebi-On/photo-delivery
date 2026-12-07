@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { AdminBar } from "../AdminBar";
 import { and, eq, isNull } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { requireAdmin } from "@/lib/auth";
@@ -19,10 +19,11 @@ export default async function PortfolioAdmin() {
       .from(schema.mediaItems).where(and(eq(schema.mediaItems.collectionId, a.id), isNull(schema.mediaItems.removedAt))))));
 
   return (
+    <>
+    <AdminBar />
     <main>
-      <p><Link href="/admin">Admin</Link> · <a href="/">View portfolio</a></p>
       <h1>Portfolio</h1>
-      <p>Each subfolder of your portfolio folder becomes a public album (view only).</p>
+      <p className="muted">Each subfolder of your portfolio folder becomes a public album (view only).</p>
       <ActionForm action={setPortfolioFolder} submit="Save portfolio folder">
         <p><label>Portfolio Drive folder link <input name="folder" size={70} placeholder={setting ? `current: ${setting.value}` : "https://drive.google.com/drive/folders/…"} required /></label></p>
       </ActionForm>
@@ -54,5 +55,6 @@ export default async function PortfolioAdmin() {
         </form>
       )}
     </main>
+    </>
   );
 }

@@ -7,10 +7,9 @@ import { PassThrough } from "node:stream";
 import { db, schema, pool } from "../db";
 import { boss, Q } from "../lib/jobs";
 import { syncCollection, syncPortfolio } from "../lib/sync";
-import { loadDecodable } from "../lib/sources";
-import { makeDerivatives, videoFrame, shutdownTools } from "../lib/media";
-import { mediaRequest } from "../lib/drive";
-import { putObject, putStream, deleteObject } from "../lib/storage";
+import { shutdownTools } from "../lib/media";
+import { ensureThumbs } from "../lib/thumbs";
+import { putStream, deleteObject } from "../lib/storage";
 import { planDownload, zipFileName, type Format } from "../lib/download-plan";
 import { buildZip } from "../lib/zip";
 import { entrySource } from "../lib/entry-source";
@@ -20,26 +19,7 @@ import { config } from "../lib/env";
 async function makeThumbs(itemId: string) {
   const item = await db.query.mediaItems.findFirst({ where: eq(schema.mediaItems.id, itemId) });
   if (!item || item.removedAt || item.thumbFor === item.modifiedTime) return;
-  try {
-    let source: Buffer;
-    if (item.kind === "VIDEO") {
-      const { url, headers } = await mediaRequest(item.driveFileId);
-      source = await videoFrame(url, headers);
-    } else {
-      source = (await loadDecodable(item)).image;
-    }
-    const d = await makeDerivatives(source);
-    const thumbKey = `thumbs/${item.id}.webp`, previewKey = `previews/${item.id}.webp`;
-    await Promise.all([putObject(thumbKey, d.thumb, "image/webp"), putObject(previewKey, d.preview, "image/webp")]);
-    await db.update(schema.mediaItems).set({
-      thumbKey, previewKey, thumbFor: item.modifiedTime, thumbError: null,
-      width: item.kind === "VIDEO" ? null : d.width, height: item.kind === "VIDEO" ? null : d.height,
-    }).where(eq(schema.mediaItems.id, item.id));
-  } catch (e) {
-    // Record the failure so we don't retry forever; the UI shows a placeholder.
-    await db.update(schema.mediaItems).set({ thumbFor: item.modifiedTime, thumbError: String(e).slice(0, 500) }).where(eq(schema.mediaItems.id, item.id));
-    console.error(`[thumbs] ${item.fileName}:`, e);
-  }
+  await ensureThumbs(item);
 }
 
 async function buildZipJob(jobId: string) {
@@ -93,7 +73,7 @@ async function main() {
     console.log(`[sync] ${job.data.collectionId}`, r);
   });
   await b.work(Q.portfolio, async () => { await syncPortfolio(); });
-  await b.work<{ itemId: string }>(Q.thumbs, { batchSize: 2 }, async (jobs) => {
+  await b.work<{ itemId: string }>(Q.thumbs, { batchSize: 6 }, async (jobs) => {
     await Promise.all(jobs.map((j) => makeThumbs(j.data.itemId)));
   });
   await b.work<{ jobId: string }>(Q.zip, async ([job]) => { await buildZipJob(job.data.jobId); });

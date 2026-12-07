@@ -140,3 +140,25 @@ export async function mediaRequest(fileId: string): Promise<{ url: string; heade
   if (!token) throw new Error("Could not get Drive access token");
   return { url: base, headers: { Authorization: `Bearer ${token}` } };
 }
+
+/**
+ * Google's own thumbnail for a file, resized to `size` px on the long side.
+ * Much faster than downloading the original (works for JPEG, HEIC, most RAW and video).
+ * Returns null when Drive has no thumbnail for the file.
+ */
+export async function driveThumbnail(fileId: string, size: number): Promise<Buffer | null> {
+  const c = client();
+  const res = await c.drive.files.get({ fileId, fields: "thumbnailLink, hasThumbnail", supportsAllDrives: true });
+  const link = res.data.thumbnailLink;
+  if (!link) return null;
+  const url = /=s\d+$/.test(link) ? link.replace(/=s\d+$/, `=s${size}`) : `${link}=s${size}`;
+  const headers: Record<string, string> = {};
+  if (c.kind === "service") {
+    const token = await c.auth.getAccessToken();
+    if (token) headers.Authorization = `Bearer ${token}`;
+  }
+  const r = await fetch(url, { headers });
+  if (!r.ok) return null;
+  const buf = Buffer.from(await r.arrayBuffer());
+  return buf.length > 500 ? buf : null;
+}

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -18,13 +19,13 @@ export default async function GalleryPage({ params }: { params: Promise<{ slug: 
   if (ctx.state === "not_found" || !g) notFound();
 
   if (ctx.state === "expired") {
-    return (<main><h1>{g.name}</h1><p>This gallery has expired. Please contact the photographer if you still need access.</p></main>);
+    return (<main><div className="card-box"><h1>{g.name}</h1><p>This gallery has expired. Please contact the photographer if you still need access.</p></div></main>);
   }
   if (ctx.state === "needs_password") {
-    return (<main><h1>{g.name}</h1><PasswordForm action={submitPassword.bind(null, slug)} /></main>);
+    return (<main><div className="card-box"><h1>{g.name}</h1><PasswordForm action={submitPassword.bind(null, slug)} /></div></main>);
   }
   if (ctx.state === "needs_identity") {
-    return (<main><h1>{g.name}</h1><IdentityForm action={submitIdentity.bind(null, slug)} /></main>);
+    return (<main><div className="card-box"><h1>{g.name}</h1><IdentityForm action={submitIdentity.bind(null, slug)} /></div></main>);
   }
 
   await syncIfStale(g);
@@ -36,9 +37,13 @@ export default async function GalleryPage({ params }: { params: Promise<{ slug: 
 
   return (
     <main>
+      {ctx.admin && !ctx.visitor && (
+        <p className="banner">Admin preview: this is what clients see. <Link href={`/admin/galleries/${g.id}`}>Back to managing this gallery</Link></p>
+      )}
       <h1>{g.name}</h1>
-      <p>
-        {ctx.visitor ? <>Signed in as {ctx.visitor.name} ({ctx.visitor.email})</> : <>Viewing as the photographer (admin preview)</>}
+      <p className="muted">
+        {ctx.visitor && <>Signed in as {ctx.visitor.name} · </>}
+        {items.length} {items.length === 1 ? "item" : "items"}
         {g.expiresAt && <> · Available until {g.expiresAt.toLocaleDateString()}</>}
       </p>
       {items.length === 0 && <p>No photos yet{g.lastSyncedAt ? "" : " (the gallery is being prepared, refresh in a minute)"}.</p>}

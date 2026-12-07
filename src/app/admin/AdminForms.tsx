@@ -11,11 +11,11 @@ export function ActionForm({ action, children, submit }: {
 }) {
   const [state, formAction, pending] = useActionState(action, undefined);
   return (
-    <form action={formAction}>
+    <form action={formAction} className="form">
       {children}
-      <p><button disabled={pending}>{pending ? "Working…" : submit}</button></p>
-      {state?.error && <p role="alert">{state.error}</p>}
-      {state?.ok && <p role="status">{state.ok}</p>}
+      <p><button className="primary" disabled={pending}>{pending ? "Working…" : submit}</button></p>
+      {state?.error && <p role="alert" className="error">{state.error}</p>}
+      {state?.ok && <p role="status" className="ok">{state.ok}</p>}
     </form>
   );
 }

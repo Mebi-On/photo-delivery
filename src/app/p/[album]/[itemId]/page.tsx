@@ -23,7 +23,7 @@ export default async function AlbumViewer({ params }: { params: Promise<{ album:
         <Link href={`/p/${album}`}>{a.name}</Link> ·{" "}
         {prev ? <Link href={prev}>← Previous</Link> : "← Previous"} · {next ? <Link href={next}>Next →</Link> : "Next →"} · {idx + 1} of {items.length}
       </p>
-      <MediaView item={items[idx]} />
+      <div className="viewer" style={{ gridTemplateColumns: "1fr" }}><div className="media"><MediaView item={items[idx]} /></div></div>
     </main>
   );
 }

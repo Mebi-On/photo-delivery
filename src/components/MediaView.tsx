@@ -5,20 +5,18 @@ export function MediaView({ item }: { item: Pick<ItemView, "id" | "fileName" | "
   if (item.kind === "VIDEO") {
     if (!item.playable) {
       return (
-        <div>
-          {item.hasThumb && <img src={`/api/media/${item.id}/preview`} alt={item.fileName} style={{ maxWidth: "100%", maxHeight: "80vh" }} />}
+        <div style={{ color: "#ddd", textAlign: "center", padding: 20 }}>
+          <img src={`/api/media/${item.id}/preview`} alt={item.fileName} />
           <p>This video format can&apos;t play in the browser. Download it to view.</p>
         </div>
       );
     }
     return (
-      <video controls preload="metadata" poster={item.hasThumb ? `/api/media/${item.id}/preview` : undefined} style={{ maxWidth: "100%", maxHeight: "80vh" }}>
+      <video controls preload="metadata" poster={`/api/media/${item.id}/preview`}>
         <source src={`/api/media/${item.id}/stream`} />
         Your browser can&apos;t play this video. Download it to view.
       </video>
     );
   }
-  return item.hasThumb
-    ? <img src={`/api/media/${item.id}/preview`} alt={item.fileName} style={{ maxWidth: "100%", maxHeight: "80vh" }} />
-    : <p>[Preview is being prepared]</p>;
+  return <img src={`/api/media/${item.id}/preview`} alt={item.fileName} />;
 }

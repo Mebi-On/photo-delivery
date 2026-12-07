@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 async function coverFor(albumId: string, coverItemId: string | null): Promise<string | null> {
   if (coverItemId) return coverItemId;
   const first = await db.query.mediaItems.findFirst({
-    where: and(eq(schema.mediaItems.collectionId, albumId), isNull(schema.mediaItems.removedAt), isNotNull(schema.mediaItems.thumbKey)),
+    where: and(eq(schema.mediaItems.collectionId, albumId), isNull(schema.mediaItems.removedAt), isNotNull(schema.mediaItems.driveFileId)),
     orderBy: [asc(schema.mediaItems.section), asc(schema.mediaItems.fileName)],
     columns: { id: true },
   });
@@ -22,13 +22,13 @@ export default async function PortfolioHome() {
     <main>
       <h1>Portfolio</h1>
       {albums.length === 0 && <p>No albums yet.</p>}
-      <ul>
+      <ul className="grid">
         {albums.map((a, i) => (
-          <li key={a.id}>
-            <Link href={`/p/${a.slug}`}>
-              {covers[i] && <img src={`/api/media/${covers[i]}/thumb`} alt="" width={240} />}
-              <div>{a.name}</div>
+          <li key={a.id} className="tile">
+            <Link href={`/p/${a.slug}`} className="thumb">
+              {covers[i] ? <img src={`/api/media/${covers[i]}/thumb`} alt="" /> : <div className="placeholder">{a.name}</div>}
             </Link>
+            <div className="caption"><span className="name" style={{ color: "var(--fg)", fontSize: 14 }}>{a.name}</span></div>
           </li>
         ))}
       </ul>
