@@ -16,6 +16,7 @@ const useLocal = () => (process.env.STORAGE_DRIVER ?? (process.env.S3_BUCKET ? "
 const localRoot = () => path.resolve(process.env.STORAGE_DIR ?? "./storage");
 
 function localPath(key: string): string {
+  if (process.env.VERCEL) throw new Error("Storage isn't set up: add the S3_* variables (Cloudflare R2) in Vercel. See DEPLOY.md.");
   const p = path.resolve(localRoot(), key);
   if (!p.startsWith(localRoot() + path.sep)) throw new Error("Invalid storage key");
   return p;

@@ -16,9 +16,11 @@ interface Props {
   showComments: boolean;
   downloadsEnabled: boolean;
   formats: { value: string; label: string }[];
+  /** Max photos per converted download when there's no background worker (null = no limit). */
+  convertLimit: number | null;
 }
 
-export function GalleryClient({ slug, items: initial, canStar, showStars, showComments, downloadsEnabled, formats }: Props) {
+export function GalleryClient({ slug, items: initial, canStar, showStars, showComments, downloadsEnabled, formats, convertLimit }: Props) {
   const router = useRouter();
   const [items, setItems] = useState(initial);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -105,6 +107,8 @@ export function GalleryClient({ slug, items: initial, canStar, showStars, showCo
   const hasVideo = selectedItems.some((i) => i.kind === "VIDEO");
   const isConverted = !["original", "original_raw"].includes(format);
   const myStars = items.filter((i) => i.starredByMe).length;
+  const convertCount = selectedItems.filter((i) => i.kind !== "VIDEO").length;
+  const overLimit = isConverted && convertLimit !== null && convertCount > convertLimit;
 
   return (
     <div ref={wrapRef}>
@@ -140,7 +144,7 @@ export function GalleryClient({ slug, items: initial, canStar, showStars, showCo
                   </select>
                 )
                 : <input type="hidden" name="size" value="full" />}
-              <button className="primary" disabled={selected.size === 0}>
+              <button className="primary" disabled={selected.size === 0 || overLimit}>
                 {selected.size <= 1 ? "Download" : `Download ${selected.size} as ZIP`}
               </button>
             </form>
@@ -148,7 +152,8 @@ export function GalleryClient({ slug, items: initial, canStar, showStars, showCo
         </div>
         <p className="muted hint">Click photos to select · Shift-click to select a range · Double-click or ⤢ to open</p>
         {hasVideo && isConverted && <p className="muted">Videos are always downloaded in their original format.</p>}
-        {selected.size > 100 && isConverted && <p className="muted">Large converted downloads are prepared in the background; you will get a link when ready.</p>}
+        {overLimit && <p className="error">Converting works for up to {convertLimit} photos at a time. Choose &quot;Original&quot; or select fewer.</p>}
+        {!overLimit && convertLimit === null && selected.size > 100 && isConverted && <p className="muted">Large converted downloads are prepared in the background; you will get a link when ready.</p>}
       </div>
 
       {sections.map((sec) => (

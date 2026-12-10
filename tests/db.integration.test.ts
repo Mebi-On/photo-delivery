@@ -14,13 +14,15 @@ const drive = vi.hoisted(() => ({
   folders: [] as { id: string; name: string }[],
   fail: false,
 }));
-const queued = vi.hoisted(() => ({ thumbs: [] as string[], syncs: [] as string[] }));
+const queued = vi.hoisted(() => ({ thumbs: [] as string[], syncs: [] as string[], worker: true }));
 
 vi.mock("@/lib/drive", () => ({
   listFolderRecursive: async () => { if (drive.fail) throw new Error("Drive says no"); return drive.files; },
   listSubfolders: async () => drive.folders,
 }));
 vi.mock("@/lib/jobs", () => ({
+  workerEnabled: () => queued.worker,
+  enqueuePortfolioSync: async () => {},
   enqueueThumbs: async (ids: string[]) => { queued.thumbs.push(...ids); },
   enqueueSync: async (id: string) => { queued.syncs.push(id); },
 }));
@@ -168,5 +170,23 @@ describe("admin queries", () => {
     const ada = list.find((g) => g.slug === "ada")!;
     expect(ada).toMatchObject({ photos: 3, visitors: 2, unread: 1 });
     expect(list.find((g) => g.slug === "weddings")).toBeUndefined(); // albums aren't galleries
+  });
+});
+
+describe("without a background worker (Vercel)", () => {
+  it("portfolio albums are indexed straight away and no jobs are queued", async () => {
+    const { db, schema } = m.db;
+    const { eq } = m.drizzle;
+    queued.worker = false;
+    queued.syncs = []; queued.thumbs = [];
+    drive.folders = [{ id: "f1", name: "Weddings" }, { id: "f3", name: "Events" }];
+    drive.files = [file("e1.jpg"), file("e2.jpg")];
+    await m.sync.syncPortfolio();
+    const events = await db.query.collections.findFirst({ where: eq(schema.collections.slug, "events") });
+    const items = await m.data.loadGalleryItems(events!.id, null);
+    expect(items).toHaveLength(2);
+    expect(queued.syncs).toEqual([]);
+    expect(queued.thumbs).toEqual([]); // previews are made on first view instead
+    queued.worker = true;
   });
 });

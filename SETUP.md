@@ -36,19 +36,15 @@ npm run db:migrate                # create tables (first time / after updates)
 npm run dev                       # website → http://localhost:3000
 ```
 
-In a **second terminal tab**:
-
-```bash
-npm run worker                    # Drive sync + previews + big ZIPs
-```
+That's all: no worker needed. Drive sync runs when you open a gallery or click **Resync**, and previews are made on first view.
 
 - Admin: <http://localhost:3000/admin> → enter `ADMIN_PASSWORD`
-- **New gallery** → paste the Drive folder link → previews appear within a minute → send the client the `/g/<slug>` link (+ password if set).
+- **New gallery** → paste the Drive folder link → send the client the `/g/<slug>` link (+ password if set).
 - Portfolio: one "Portfolio" folder with an album subfolder per album, shared "Anyone with the link" → **Admin → Portfolio** → paste its link.
 
-Media tools for HEIC/video previews: `brew install ffmpeg libheif`.
+Optional background worker (prepares previews ahead of time, allows converted downloads of 100+ photos): add `WORKER_ENABLED=true` to `.env` and run `npm run worker` in a second terminal. `docker compose up --build` runs everything including the worker.
 
-Everything in Docker instead: `docker compose up --build` (web + worker + database).
+Media tools for HEIC/RAW/video when converting locally: `brew install ffmpeg libheif`.
 
 ## 4. Tests
 
@@ -58,7 +54,7 @@ npm test
 
 ## 5. Deploy
 
-Deployment instructions will be added once hosting is set up.
+Free hosting on Vercel + Neon + Cloudflare R2: see [DEPLOY.md](DEPLOY.md).
 
 ## Private folders (optional)
 

@@ -9,6 +9,8 @@ import { submitIdentity, submitPassword } from "./actions";
 import { IdentityForm, PasswordForm } from "./GateForms";
 import { GalleryClient } from "./GalleryClient";
 import { FORMAT_LABELS, FORMATS } from "@/lib/download-plan";
+import { workerEnabled } from "@/lib/jobs";
+import { convertLimit } from "@/lib/env";
 
 export const dynamic = "force-dynamic";
 
@@ -56,6 +58,7 @@ export default async function GalleryPage({ params }: { params: Promise<{ slug: 
         showComments={g.commentsEnabled}
         downloadsEnabled={g.downloadsEnabled || ctx.admin}
         formats={formats}
+        convertLimit={workerEnabled() ? null : convertLimit()}
       />
     </main>
   );

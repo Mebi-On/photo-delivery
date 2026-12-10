@@ -1,4 +1,9 @@
-import PgBoss from "pg-boss";
+/**
+ * Background jobs (pg-boss). Only used when a separate worker process runs
+ * (WORKER_ENABLED=true, e.g. on Railway or with docker compose). On serverless
+ * hosting such as Vercel the app does the same work during requests instead.
+ */
+import type PgBoss from "pg-boss";
 import { env } from "./env";
 
 export const Q = {
@@ -9,11 +14,16 @@ export const Q = {
   cleanup: "cleanup",
 } as const;
 
+export function workerEnabled(): boolean {
+  return process.env.WORKER_ENABLED === "true";
+}
+
 const g = globalThis as unknown as { __boss?: Promise<PgBoss> };
 
 export function boss(): Promise<PgBoss> {
   g.__boss ??= (async () => {
-    const b = new PgBoss({ connectionString: env.DATABASE_URL });
+    const { default: PgBossCtor } = await import("pg-boss");
+    const b = new PgBossCtor({ connectionString: env.DATABASE_URL });
     b.on("error", (e) => console.error("[pg-boss]", e));
     await b.start();
     for (const name of Object.values(Q)) {

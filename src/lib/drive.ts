@@ -4,7 +4,7 @@
  * - Service account (optional): reads private folders shared with its email.
  * If both are configured, the service account is used.
  */
-import { google, type drive_v3 } from "googleapis";
+import { drive as makeDrive, auth as gauth, type drive_v3 } from "@googleapis/drive";
 import { readFileSync } from "node:fs";
 import type { Readable } from "node:stream";
 import { env } from "./env";
@@ -13,7 +13,7 @@ import type { DriveFile } from "./sync-plan";
 const FOLDER = "application/vnd.google-apps.folder";
 
 type Mode =
-  | { kind: "service"; drive: drive_v3.Drive; auth: InstanceType<typeof google.auth.GoogleAuth>; email: string | null }
+  | { kind: "service"; drive: drive_v3.Drive; auth: InstanceType<typeof gauth.GoogleAuth>; email: string | null }
   | { kind: "key"; drive: drive_v3.Drive; key: string };
 
 let cached: Mode | null = null;
@@ -23,10 +23,10 @@ function client(): Mode {
   const sa = env.GOOGLE_SERVICE_ACCOUNT?.trim();
   if (sa) {
     const credentials = JSON.parse(sa.startsWith("{") ? sa : readFileSync(sa, "utf8"));
-    const auth = new google.auth.GoogleAuth({ credentials, scopes: ["https://www.googleapis.com/auth/drive.readonly"] });
-    cached = { kind: "service", auth, drive: google.drive({ version: "v3", auth }), email: credentials.client_email ?? null };
+    const auth = new gauth.GoogleAuth({ credentials, scopes: ["https://www.googleapis.com/auth/drive.readonly"] });
+    cached = { kind: "service", auth, drive: makeDrive({ version: "v3", auth }), email: credentials.client_email ?? null };
   } else if (env.GOOGLE_API_KEY) {
-    cached = { kind: "key", key: env.GOOGLE_API_KEY, drive: google.drive({ version: "v3", auth: env.GOOGLE_API_KEY }) };
+    cached = { kind: "key", key: env.GOOGLE_API_KEY, drive: makeDrive({ version: "v3", auth: env.GOOGLE_API_KEY }) };
   } else {
     throw new Error("Set GOOGLE_API_KEY in .env (see SETUP.md)");
   }

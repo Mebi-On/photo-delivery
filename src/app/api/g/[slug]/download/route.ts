@@ -8,11 +8,12 @@ import { entrySource } from "@/lib/entry-source";
 import { streamFile } from "@/lib/drive";
 import { convertItem } from "@/lib/sources";
 import { FORMAT_INFO } from "@/lib/media";
-import { enqueueZip } from "@/lib/jobs";
+import { enqueueZip, workerEnabled } from "@/lib/jobs";
+import { convertLimit } from "@/lib/env";
 import { attachment, toWeb } from "@/lib/http";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 3600;
+export const maxDuration = 300; // Vercel Hobby limit; big converted sets go to the background job instead
 
 /**
  * Form POST with itemIds (repeated), format, size.
@@ -32,7 +33,15 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
 
   const items = await loadItemsForDownload(gallery.id, itemIds);
   if (!items.length) return new Response("Nothing selected", { status: 400 });
-  const plan = planDownload(items, choice.format);
+  const plan = planDownload(items, choice.format, { streamConvertLimit: convertLimit() });
+  if (plan.mode === "job" && !workerEnabled()) {
+    return new Response(
+      `<!DOCTYPE html><html><body style="font-family:sans-serif;padding:40px"><h2>Too many photos to convert at once</h2>
+       <p>Converting to ${choice.format.toUpperCase()} works for up to ${convertLimit()} photos per download. You selected ${plan.convertCount}.</p>
+       <p>Choose <strong>Original</strong> (no limit) or download in smaller batches.</p><p><a href="javascript:history.back()">← Back</a></p></body></html>`,
+      { status: 400, headers: { "Content-Type": "text/html; charset=utf-8" } },
+    );
+  }
 
   // The download log is a record of what clients took; the photographer's own downloads aren't logged.
   const log = async (mode: string) => ctx.admin && !ctx.visitor ? undefined : db.insert(schema.downloadLogs).values({

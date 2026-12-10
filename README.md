@@ -9,7 +9,7 @@ Client photo delivery from Google Drive, with a public portfolio.
 
 Styling is intentionally absent: this is the functional base.
 
-**Getting started:** see [SETUP.md](SETUP.md).
+**Getting started:** see [SETUP.md](SETUP.md). **Deploying:** see [DEPLOY.md](DEPLOY.md).
 
 ## Stack
 
@@ -30,4 +30,3 @@ tests/              unit + Postgres integration tests
 ```
 
 After changing `src/db/schema.ts`, run `npm run db:generate` to create a new migration.
-# photo-delivery

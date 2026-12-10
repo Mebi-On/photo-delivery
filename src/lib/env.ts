@@ -23,10 +23,17 @@ export const env = {
   get S3_FORCE_PATH_STYLE() { return process.env.S3_FORCE_PATH_STYLE !== "false"; },
 };
 
+/** How many photos can be converted in one streamed download. */
+export function convertLimit(): number {
+  return process.env.WORKER_ENABLED === "true" ? config.streamConvertLimit : config.serverlessConvertLimit;
+}
+
 /** Tunables (decided in the design review). */
 export const config = {
   syncStaleMs: 10 * 60 * 1000,
   streamConvertLimit: 100,
+  /** Without a worker, conversions must finish inside one request (Vercel: 300 s). */
+  serverlessConvertLimit: 30,
   jobLinkDays: 7,
   passwordCookieDays: 30,
   loginMaxAttempts: 10,

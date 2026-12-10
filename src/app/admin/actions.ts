@@ -7,10 +7,10 @@ import { redirect } from "next/navigation";
 import { db, schema } from "@/db";
 import { requireAdmin } from "@/lib/auth";
 import { folderAccessError, getFolder, parseFolderId } from "@/lib/drive";
-import { enqueueSync, enqueuePortfolioSync } from "@/lib/jobs";
+
 import { slugify, uniqueSlug } from "@/lib/slug";
 import { FORMATS } from "@/lib/download-plan";
-import { PORTFOLIO_SETTING } from "@/lib/sync";
+import { PORTFOLIO_SETTING, requestPortfolioSync, requestSync } from "@/lib/sync";
 
 export type AdminFormState = { error?: string; ok?: string } | undefined;
 
@@ -42,7 +42,7 @@ export async function createGallery(_prev: AdminFormState, form: FormData): Prom
     passwordHash: password ? await bcrypt.hash(password, 10) : null,
     ...parseSettings(form),
   }).returning();
-  await enqueueSync(g.id);
+  await requestSync(g.id).catch((e) => console.error("first sync failed", e)); // errors show on the gallery page
   redirect(`/admin/galleries/${g.id}`);
 }
 
@@ -70,14 +70,14 @@ export async function updateGallery(id: string, _prev: AdminFormState, form: For
   const passwordHash = removePassword ? null : password ? await bcrypt.hash(password, 10) : current.passwordHash;
 
   await db.update(schema.collections).set({ name, slug, driveFolderId, passwordHash, ...parseSettings(form) }).where(eq(schema.collections.id, id));
-  if (driveFolderId !== current.driveFolderId) await enqueueSync(id);
+  if (driveFolderId !== current.driveFolderId) await requestSync(id).catch(() => {});
   revalidatePath(`/admin/galleries/${id}`);
   return { ok: "Saved" };
 }
 
 export async function resyncCollection(id: string) {
   await requireAdmin();
-  await enqueueSync(id);
+  await requestSync(id).catch(() => {}); // a failure is recorded on the gallery and shown
   revalidatePath(`/admin/galleries/${id}`);
 }
 
@@ -117,14 +117,14 @@ export async function setPortfolioFolder(_prev: AdminFormState, form: FormData):
   if (!fid) return { error: "That doesn't look like a Google Drive folder link" };
   try { await getFolder(fid); } catch { return { error: folderAccessError() }; }
   await db.insert(schema.settings).values({ key: PORTFOLIO_SETTING, value: fid }).onConflictDoUpdate({ target: schema.settings.key, set: { value: fid } });
-  await enqueuePortfolioSync();
+  await requestPortfolioSync().catch((e) => console.error(e));
   revalidatePath("/admin/portfolio");
-  return { ok: "Saved. Albums will appear after the sync finishes (refresh in a minute)." };
+  return { ok: "Saved and synced." };
 }
 
 export async function resyncPortfolio() {
   await requireAdmin();
-  await enqueuePortfolioSync();
+  await requestPortfolioSync().catch((e) => console.error(e));
   revalidatePath("/admin/portfolio");
 }
 

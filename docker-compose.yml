@@ -20,6 +20,7 @@ services:
     environment: &appenv
       DATABASE_URL: postgres://photo:photo@postgres:5432/photo
       STORAGE_DRIVER: local
+      WORKER_ENABLED: "true"
       STORAGE_DIR: /data/storage
     volumes: &appvolumes
       - storage:/data/storage

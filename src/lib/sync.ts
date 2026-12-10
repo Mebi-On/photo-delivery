@@ -2,7 +2,8 @@ import { and, eq, inArray, isNull, or, ne } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { listFolderRecursive, listSubfolders } from "./drive";
 import { planItems, reconcile } from "./sync-plan";
-import { enqueueThumbs, enqueueSync } from "./jobs";
+import { after } from "next/server";
+import { enqueueThumbs, enqueueSync, enqueuePortfolioSync, workerEnabled } from "./jobs";
 import { config } from "./env";
 import { slugify, uniqueSlug } from "./slug";
 
@@ -38,7 +39,8 @@ export async function syncCollection(collectionId: string): Promise<{ added: num
       isNull(schema.mediaItems.removedAt),
       or(isNull(schema.mediaItems.thumbFor), ne(schema.mediaItems.thumbFor, schema.mediaItems.modifiedTime)),
     ));
-    await enqueueThumbs(stale.map((s) => s.id));
+    // With a worker, previews are made ahead of time; otherwise on first view.
+    if (workerEnabled()) await enqueueThumbs(stale.map((s) => s.id));
     return { added: r.inserts.length, updated: r.updates.length, removed: r.removals.length };
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
@@ -47,11 +49,27 @@ export async function syncCollection(collectionId: string): Promise<{ added: num
   }
 }
 
+/** Sync now (no worker) or queue it (worker). `wait` makes the no-worker path finish before returning. */
+export async function requestSync(collectionId: string) {
+  if (workerEnabled()) return enqueueSync(collectionId);
+  await syncCollection(collectionId);
+}
+
 /** Called when a gallery/album is opened: refresh in the background if the index is old. */
 export async function syncIfStale(c: { id: string; lastSyncedAt: Date | null }) {
-  if (!c.lastSyncedAt || Date.now() - c.lastSyncedAt.getTime() > config.syncStaleMs) {
+  if (c.lastSyncedAt && Date.now() - c.lastSyncedAt.getTime() <= config.syncStaleMs) return;
+  if (workerEnabled()) {
     await enqueueSync(c.id).catch((e) => console.error("enqueue sync failed", e));
+  } else if (!c.lastSyncedAt) {
+    await syncCollection(c.id).catch((e) => console.error("sync failed", e)); // first visit: wait so photos show
+  } else {
+    after(() => syncCollection(c.id).catch((e) => console.error("background sync failed", e))); // after the page is sent
   }
+}
+
+export async function requestPortfolioSync() {
+  if (workerEnabled()) return enqueuePortfolioSync();
+  await syncPortfolio();
 }
 
 export const PORTFOLIO_SETTING = "portfolio_folder_id";
@@ -70,11 +88,11 @@ export async function syncPortfolio() {
     const existing = byFolder.get(f.id);
     if (existing) {
       if (existing.name !== f.name) await db.update(schema.collections).set({ name: f.name }).where(eq(schema.collections.id, existing.id));
-      await enqueueSync(existing.id);
+      await requestSync(existing.id);
     } else {
       const slug = await uniqueSlug(slugify(f.name));
       const [row] = await db.insert(schema.collections).values({ type: "ALBUM", name: f.name, slug, driveFolderId: f.id, sortOrder: nextOrder++ }).returning();
-      await enqueueSync(row.id);
+      await requestSync(row.id);
     }
   }
   const gone = albums.filter((a) => !keep.has(a.driveFolderId)).map((a) => a.id);
