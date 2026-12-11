@@ -141,5 +141,5 @@ export async function updateAlbums(form: FormData) {
     await db.update(schema.collections).set({ sortOrder: Number.isFinite(order) ? order : 0, coverItemId: cover }).where(eq(schema.collections.id, id));
   }
   revalidatePath("/admin/portfolio");
-  revalidatePath("/");
+  revalidatePath("/portfolio");
 }

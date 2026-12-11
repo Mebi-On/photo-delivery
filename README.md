@@ -3,7 +3,7 @@
 Client photo delivery from Google Drive, with a public portfolio.
 
 - **Client galleries** (`/g/<slug>`): a Drive folder per gallery (subfolders become sections), optional password, name + email sign-in, stars, comments, multi-select downloads in Original / Original RAW / JPEG / PNG / WebP at full or web size. 2+ files are delivered as a ZIP; large converted sets are prepared in the background.
-- **Portfolio** (`/`, `/p/<album>`): subfolders of one Drive folder, view only.
+- **Portfolio** (`/portfolio`, `/p/<album>`): subfolders of one Drive folder, view only.
 - **Admin** (`/admin`): protected by a password from `.env`. Galleries, settings, comments inbox, stars by person + CSV export, download log, visitors, portfolio order and covers.
 - Supports JPEG/PNG/WebP/TIFF, HEIC, RAW (embedded previews) and video.
 
