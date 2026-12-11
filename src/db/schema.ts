@@ -1,5 +1,5 @@
 import {
-  pgTable, pgEnum, text, boolean, timestamp, integer, bigint, primaryKey, uniqueIndex, index,
+  customType, pgTable, pgEnum, text, boolean, timestamp, integer, bigint, primaryKey, uniqueIndex, index,
 } from "drizzle-orm/pg-core";
 import { createId } from "../lib/ids";
 
@@ -120,6 +120,17 @@ export const loginAttempts = pgTable("login_attempts", {
   collectionId: text("collection_id").notNull(),
   createdAt: now("created_at"),
 }, (t) => [index("login_attempts_lookup").on(t.ip, t.collectionId, t.createdAt)]);
+
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => "bytea" });
+
+/** Thumbnails/previews when STORAGE_DRIVER=db (free hosting with no separate file storage). */
+export const blobs = pgTable("blobs", {
+  key: text("key").primaryKey(),
+  contentType: text("content_type").notNull(),
+  size: integer("size").notNull(),
+  data: bytea("data").notNull(),
+  createdAt: now("created_at"),
+});
 
 export const settings = pgTable("settings", {
   key: text("key").primaryKey(),

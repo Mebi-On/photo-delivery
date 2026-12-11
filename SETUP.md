@@ -54,7 +54,7 @@ npm test
 
 ## 5. Deploy
 
-Free hosting on Vercel + Neon + Cloudflare R2: see [DEPLOY.md](DEPLOY.md).
+Free hosting on Vercel + Neon (no card needed): see [DEPLOY.md](DEPLOY.md).
 
 ## Private folders (optional)
 

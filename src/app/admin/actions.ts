@@ -6,6 +6,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db, schema } from "@/db";
 import { requireAdmin } from "@/lib/auth";
+import { deleteObject } from "@/lib/storage";
 import { folderAccessError, getFolder, parseFolderId } from "@/lib/drive";
 
 import { slugify, uniqueSlug } from "@/lib/slug";
@@ -83,6 +84,9 @@ export async function resyncCollection(id: string) {
 
 export async function deleteGallery(id: string) {
   await requireAdmin();
+  // Free the stored previews first (the photos themselves stay in Drive).
+  const keys = await db.select({ t: schema.mediaItems.thumbKey, p: schema.mediaItems.previewKey }).from(schema.mediaItems).where(eq(schema.mediaItems.collectionId, id));
+  for (const k of keys.flatMap((r) => [r.t, r.p]).filter((x): x is string => !!x)) await deleteObject(k).catch(() => {});
   await db.delete(schema.collections).where(and(eq(schema.collections.id, id), eq(schema.collections.type, "GALLERY")));
   redirect("/admin");
 }

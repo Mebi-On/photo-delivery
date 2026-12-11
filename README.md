@@ -13,7 +13,7 @@ Styling is intentionally absent: this is the functional base.
 
 ## Stack
 
-Next.js 15 (App Router) · TypeScript · PostgreSQL + Drizzle ORM · pg-boss (background jobs in Postgres) · sharp, libheif, exiftool, ffmpeg · local folder or S3-compatible storage (Cloudflare R2) · Google Drive API (API key for "anyone with the link" folders, optional service account).
+Next.js 15 (App Router) · TypeScript · PostgreSQL + Drizzle ORM · pg-boss (background jobs in Postgres) · sharp, libheif, exiftool, ffmpeg · previews stored in a local folder, the database, or S3-compatible storage · Google Drive API (API key for "anyone with the link" folders, optional service account).
 
 ## Layout
 

@@ -8,6 +8,13 @@
       "when": 1795795450721,
       "tag": "0000_init",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796926516422,
+      "tag": "0001_blob_storage",
+      "breakpoints": true
     }
   ]
 }

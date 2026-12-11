@@ -190,3 +190,26 @@ describe("without a background worker (Vercel)", () => {
     queued.worker = true;
   });
 });
+
+describe("database storage (STORAGE_DRIVER=db)", () => {
+  it("stores, reads back, overwrites and deletes previews in Postgres", async () => {
+    process.env.STORAGE_DRIVER = "db";
+    try {
+      const s = await import("@/lib/storage");
+      expect(s.storageDriver()).toBe("db");
+      const img = Buffer.from([0x52, 0x49, 0x46, 0x46, 1, 2, 3, 4, 0, 255]);
+      await s.putObject("thumbs/x.webp", img, "image/webp");
+      let got = await s.getObject("thumbs/x.webp");
+      expect(got.contentType).toBe("image/webp");
+      expect(got.length).toBe(img.length);
+      expect(Buffer.from(await new Response(got.body).arrayBuffer()).equals(img)).toBe(true);
+      await s.putObject("thumbs/x.webp", Buffer.from("v2"), "image/webp");
+      got = await s.getObject("thumbs/x.webp");
+      expect(await new Response(got.body).text()).toBe("v2");
+      await s.deleteObject("thumbs/x.webp");
+      await expect(s.getObject("thumbs/x.webp")).rejects.toThrow("Not found");
+    } finally {
+      delete process.env.STORAGE_DRIVER;
+    }
+  });
+});
