@@ -16,7 +16,7 @@ export default async function AlbumPage({ params }: { params: Promise<{ album: s
   const items = await loadGalleryItems(a.id, null);
   return (
     <main>
-      <p><Link href="/">Portfolio</Link></p>
+      <p><Link href="/portfolio">Portfolio</Link></p>
       <h1>{a.name}</h1>
       {groupBySection(items).map((sec) => (
         <section key={sec.section || "_root"}>

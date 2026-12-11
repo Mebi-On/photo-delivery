@@ -9,7 +9,7 @@ export function AdminBar() {
       <Link href="/admin/galleries/new">+ New gallery</Link>
       <Link href="/admin/portfolio">Portfolio</Link>
       <span className="spacer" />
-      <a href="/" target="_blank">View site ↗</a>
+      <a href="/portfolio" target="_blank">View portfolio ↗</a>
       <form action={logout}><button>Log out</button></form>
     </div>
   );
