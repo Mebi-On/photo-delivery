@@ -210,13 +210,15 @@ export function GalleryClient({ slug, items: initial, canStar, showStars, showCo
                   {item.kind === "VIDEO" && <span className="badge">▶ Video</span>}
                   {item.kind !== "VIDEO" && item.hasRaw && <span className="badge">RAW</span>}
 
-                  <div className="actions" onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
-                    {showStars && (canStar || item.starCount > 0) && (
+                  {showStars && (canStar || item.starCount > 0) && (
+                    <div className={`star-slot${item.starredByMe ? " on" : ""}`} onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
                       <button type="button" className={`icon-btn star-btn${item.starredByMe ? " on" : ""}`} disabled={!canStar}
                         onClick={() => star(item.id)} title={selected.has(item.id) && selected.size > 1 ? (item.starredByMe ? "Unstar all selected" : "Star all selected") : item.starredByMe ? "Unstar" : "Star"} aria-pressed={item.starredByMe}>
                         <StarIcon on={item.starredByMe} />
                       </button>
-                    )}
+                    </div>
+                  )}
+                  <div className="actions" onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
                     <button type="button" className="icon-btn info-btn" title="File information" onClick={() => setInfoFor(infoFor === item.id ? null : item.id)}>ⓘ</button>
                     <button type="button" className="icon-btn" title="Open" onClick={() => open(item.id)}>⤢</button>
                   </div>
