@@ -1,34 +1,34 @@
 import { describe, it, expect } from "vitest";
-import { galleryState, passwordVersion, isValidEmail, normaliseEmail } from "@/lib/access-rules";
+import { galleryState, passwordVersion, isValidEmail, normaliseEmail, visitorLabels } from "@/lib/access-rules";
 import { sign, verify } from "@/lib/signed";
 import { isLimited } from "@/lib/ratelimit-rules";
 
 const now = new Date("2026-06-01T12:00:00Z");
 const base = { type: "GALLERY" as const, passwordHash: null, expiresAt: null };
-const anon = { now, passwordOk: false, hasVisitor: false, isAdmin: false };
+const anon = { now, passwordOk: false, isAdmin: false };
 
 describe("galleryState", () => {
   it("not found for missing or portfolio albums", () => {
     expect(galleryState(null, anon)).toBe("not_found");
     expect(galleryState({ ...base, type: "ALBUM" }, anon)).toBe("not_found");
   });
-  it("asks for identity when there is no password", () => {
-    expect(galleryState(base, anon)).toBe("needs_identity");
+  it("opens straight away when there is no password (no sign-in)", () => {
+    expect(galleryState(base, anon)).toBe("ok");
   });
   it("asks for the password before identity", () => {
     expect(galleryState({ ...base, passwordHash: "x" }, anon)).toBe("needs_password");
-    expect(galleryState({ ...base, passwordHash: "x" }, { ...anon, passwordOk: true })).toBe("needs_identity");
+    expect(galleryState({ ...base, passwordHash: "x" }, { ...anon, passwordOk: true })).toBe("ok");
   });
   it("ok with password + visitor", () => {
-    expect(galleryState({ ...base, passwordHash: "x" }, { ...anon, passwordOk: true, hasVisitor: true })).toBe("ok");
+    expect(galleryState({ ...base, passwordHash: "x" }, { ...anon, passwordOk: true })).toBe("ok");
   });
   it("expired beats everything except admin", () => {
     const g = { ...base, expiresAt: new Date("2026-05-31T00:00:00Z") };
-    expect(galleryState(g, { ...anon, passwordOk: true, hasVisitor: true })).toBe("expired");
+    expect(galleryState(g, { ...anon, passwordOk: true })).toBe("expired");
     expect(galleryState(g, { ...anon, isAdmin: true })).toBe("ok");
   });
   it("future expiry is fine", () => {
-    expect(galleryState({ ...base, expiresAt: new Date("2026-07-01") }, { ...anon, hasVisitor: true })).toBe("ok");
+    expect(galleryState({ ...base, expiresAt: new Date("2026-07-01") }, { ...anon })).toBe("ok");
   });
 });
 
@@ -66,5 +66,16 @@ describe("email", () => {
     expect(normaliseEmail("  Ada@Example.COM ")).toBe("ada@example.com");
     expect(isValidEmail("ada@example.com")).toBe(true);
     expect(isValidEmail("ada")).toBe(false);
+  });
+});
+
+describe("visitor labels", () => {
+  it("uses the name, else Guest N in order of first visit", () => {
+    const t = (m: number) => new Date(2026, 0, 1, 0, m);
+    const labels = visitorLabels([
+      { id: "c", name: null, createdAt: t(3) }, { id: "a", name: null, createdAt: t(1) },
+      { id: "b", name: "Tunde", createdAt: t(2) }, { id: "d", name: "  ", createdAt: t(4) },
+    ]);
+    expect([...["a", "b", "c", "d"].map((id) => labels.get(id))]).toEqual(["Guest 1", "Tunde", "Guest 2", "Guest 3"]);
   });
 });

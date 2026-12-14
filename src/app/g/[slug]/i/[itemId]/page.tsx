@@ -47,7 +47,7 @@ export default async function ViewerPage({ params }: { params: Promise<{ slug: s
         <div className="media"><MediaView item={item} /></div>
         <aside>
           {g.starsEnabled && (
-            <p><StarButton slug={slug} itemId={item.id} starred={item.starredByMe} count={item.starCount} canStar={!!ctx.visitor || ctx.admin} /></p>
+            <p><StarButton slug={slug} itemId={item.id} starred={item.starredByMe} count={item.starCount} canStar /> </p>
           )}
 
           <details>
@@ -74,7 +74,7 @@ export default async function ViewerPage({ params }: { params: Promise<{ slug: s
                 const mine = ctx.visitor ? c.visitorId === ctx.visitor.id : ctx.admin && c.isAdmin;
                 return (
                   <div key={c.id} className={`comment${c.isAdmin ? " admin" : ""}`}>
-                    <span className="who">{c.isAdmin ? "Photographer" : c.authorName ?? "Former visitor"}</span>{" "}
+                    <span className="who">{c.isAdmin ? "Photographer" : c.authorName ?? "Guest"}</span>{" "}
                     <span className="muted">{c.createdAt.toLocaleString()}{c.editedAt ? " (edited)" : ""}</span>
                     <p>{c.body}</p>
                     <div className="row">
@@ -95,7 +95,10 @@ export default async function ViewerPage({ params }: { params: Promise<{ slug: s
                 );
               })}
               <form action={addComment.bind(null, slug, item.id)}>
-                <p><textarea name="body" required rows={3} placeholder={ctx.visitor ? "Add a comment" : "Reply as the photographer"} /></p>
+                {!(ctx.admin && !ctx.visitor) && !ctx.visitor?.name && (
+                  <p><input name="name" required maxLength={80} placeholder="Your name (shown with your comment)" aria-label="Your name" style={{ width: "100%" }} /></p>
+                )}
+                <p><textarea name="body" required rows={3} placeholder={ctx.admin && !ctx.visitor ? "Reply as the photographer" : "Add a comment"} /></p>
                 <button className="primary">Post comment</button>
               </form>
             </section>

@@ -5,8 +5,8 @@ import { db, schema } from "@/db";
 import { adminVisitor, getGalleryContext } from "@/lib/access";
 import { loadGalleryItems } from "@/lib/gallery-data";
 import { syncIfStale } from "@/lib/sync";
-import { submitIdentity, submitPassword } from "./actions";
-import { IdentityForm, PasswordForm } from "./GateForms";
+import { submitPassword } from "./actions";
+import { PasswordForm } from "./GateForms";
 import { GalleryClient } from "./GalleryClient";
 import { FORMAT_LABELS, FORMATS } from "@/lib/download-plan";
 import { workerEnabled } from "@/lib/jobs";
@@ -26,9 +26,7 @@ export default async function GalleryPage({ params }: { params: Promise<{ slug: 
   if (ctx.state === "needs_password") {
     return (<main><div className="card-box"><h1>{g.name}</h1><PasswordForm action={submitPassword.bind(null, slug)} /></div></main>);
   }
-  if (ctx.state === "needs_identity") {
-    return (<main><div className="card-box"><h1>{g.name}</h1><IdentityForm action={submitIdentity.bind(null, slug)} /></div></main>);
-  }
+
 
   await syncIfStale(g);
   if (ctx.visitor && Date.now() - ctx.visitor.lastSeenAt.getTime() > 3600_000) {
@@ -45,7 +43,6 @@ export default async function GalleryPage({ params }: { params: Promise<{ slug: 
       )}
       <h1>{g.name}</h1>
       <p className="muted">
-        {ctx.visitor && <>Signed in as {ctx.visitor.name} · </>}
         {items.length} {items.length === 1 ? "item" : "items"}
         {g.expiresAt && <> · Available until {g.expiresAt.toLocaleDateString()}</>}
       </p>
@@ -53,7 +50,7 @@ export default async function GalleryPage({ params }: { params: Promise<{ slug: 
       <GalleryClient
         slug={slug}
         items={items}
-        canStar={(!!ctx.visitor || ctx.admin) && g.starsEnabled}
+        canStar={g.starsEnabled}
         showStars={g.starsEnabled}
         showComments={g.commentsEnabled}
         downloadsEnabled={g.downloadsEnabled || ctx.admin}

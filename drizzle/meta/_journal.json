@@ -15,6 +15,13 @@
       "when": 1796926516422,
       "tag": "0001_blob_storage",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797245422107,
+      "tag": "0002_anonymous_visitors",
+      "breakpoints": true
     }
   ]
 }

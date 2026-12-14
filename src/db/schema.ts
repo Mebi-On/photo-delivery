@@ -63,8 +63,9 @@ export const mediaItems = pgTable("media_items", {
 export const visitors = pgTable("visitors", {
   id: id(),
   collectionId: text("collection_id").notNull().references(() => collections.id, { onDelete: "cascade" }),
-  email: text("email").notNull(),
-  name: text("name").notNull(),
+  // Clients are anonymous (one row per browser); name is asked for on their first comment.
+  email: text("email"),
+  name: text("name"),
   createdAt: now("created_at"),
   lastSeenAt: now("last_seen_at"),
 }, (t) => [uniqueIndex("visitors_email").on(t.collectionId, t.email)]);

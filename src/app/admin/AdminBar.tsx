@@ -1,16 +1,23 @@
+"use client";
+
 import Link from "next/link";
+import { useState } from "react";
 import { logout } from "./login/actions";
 
 export function AdminBar() {
+  const [open, setOpen] = useState(false);
   return (
     <div className="admin-bar row">
       <strong>Admin</strong>
-      <Link href="/admin">Galleries</Link>
-      <Link href="/admin/galleries/new">+ New gallery</Link>
-      <Link href="/admin/portfolio">Portfolio</Link>
-      <span className="spacer" />
-      <a href="/portfolio" target="_blank">View portfolio ↗</a>
-      <form action={logout}><button>Log out</button></form>
+      <button type="button" className="menu-toggle" aria-expanded={open} aria-label="Menu" onClick={() => setOpen((o) => !o)}>{open ? "✕" : "☰"}</button>
+      <nav className={`nav-links row${open ? " open" : ""}`} onClick={() => setOpen(false)}>
+        <Link href="/admin">Galleries</Link>
+        <Link href="/admin/galleries/new">+ New gallery</Link>
+        <Link href="/admin/portfolio">Portfolio</Link>
+        <span className="spacer" />
+        <a href="/portfolio" target="_blank">View portfolio ↗</a>
+        <form action={logout}><button>Log out</button></form>
+      </nav>
     </div>
   );
 }
