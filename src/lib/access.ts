@@ -36,7 +36,7 @@ export async function getGalleryContext(slug: string): Promise<GalleryContext> {
       where: and(eq(schema.visitors.id, visitorId), eq(schema.visitors.collectionId, gallery.id)),
     })) ?? null;
   }
-  const state = galleryState(gallery, { now: new Date(), passwordOk, hasVisitor: !!visitor, isAdmin: admin });
+  const state = galleryState(gallery, { now: new Date(), passwordOk, isAdmin: admin });
   return { state, gallery, visitor, admin };
 }
 
@@ -44,6 +44,14 @@ export async function grantPassword(gallery: Collection) {
   (await cookies()).set(pwCookie(gallery.id), sign(`${gallery.id}:${passwordVersion(gallery.passwordHash)}`, env.SESSION_SECRET, config.passwordCookieDays * DAY), {
     httpOnly: true, sameSite: "lax", secure: secureCookies(), maxAge: config.passwordCookieDays * 86400, path: "/",
   });
+}
+
+/** This browser's visitor for a gallery, created on first need (stars, comments). Server actions only. */
+export async function ensureVisitor(galleryId: string, existing: Visitor | null): Promise<Visitor> {
+  if (existing) return existing;
+  const [row] = await db.insert(schema.visitors).values({ collectionId: galleryId }).returning();
+  await setVisitorCookie(galleryId, row.id);
+  return row;
 }
 
 export async function setVisitorCookie(galleryId: string, visitorId: string) {

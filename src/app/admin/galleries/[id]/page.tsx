@@ -62,7 +62,7 @@ export default async function GalleryAdmin({ params, searchParams }: { params: P
 
         {tab === "photos" && (
           <>
-            <div className="row" style={{ marginBottom: 12 }}>
+            <div className="row chips" style={{ marginBottom: 12 }}>
               {[["all", "All"], ["starred", "Starred"], ["commented", "With comments"], ["removed", `Removed from Drive (${stats.removed})`]].map(([k, l]) => (
                 <Link key={k} href={`?tab=photos&filter=${k}`} className={`btn${filter === k ? " primary" : ""}`}>{l}</Link>
               ))}
@@ -81,7 +81,7 @@ export default async function GalleryAdmin({ params, searchParams }: { params: P
               return (
                 <div key={c.id} className={`comment${c.isAdmin ? " admin" : ""}`}>
                   {!c.readByAdmin && <span className="new">NEW</span>}{" "}
-                  <span className="who">{c.isAdmin ? "You" : `${c.authorName ?? "Former visitor"}`}</span>{" "}
+                  <span className="who">{c.isAdmin ? "You" : c.authorName ?? "Former visitor"}</span>{" "}
                   {!c.isAdmin && <span className="muted">{c.authorEmail}</span>} on{" "}
                   {item && !item.removedAt ? <a href={`/g/${g.slug}/i/${item.id}`} target="_blank">{item.section ? `${item.section}/` : ""}{item.fileName}</a> : <>{item?.fileName} <em>(removed from Drive)</em></>}
                   {" "}<span className="muted">{c.createdAt.toLocaleString()}</span>
@@ -113,9 +113,9 @@ export default async function GalleryAdmin({ params, searchParams }: { params: P
               const theirs = starsByVisitor.get(v.id)!;
               return (
                 <details key={v.id} open>
-                  <summary><strong>{v.name}</strong> <span className="muted">{v.email}</span>: {theirs.length} starred</summary>
+                  <summary><strong>{v.label}</strong>{v.email && !v.email.endsWith("@admin.local") && <span className="muted"> {v.email}</span>}: {theirs.length} starred</summary>
                   <div className="row" style={{ margin: "8px 0" }}>
-                    <DownloadForm slug={g.slug} itemIds={theirs.map((t) => t.id)} label={`Download ${v.name}'s starred as ZIP`} />
+                    <DownloadForm slug={g.slug} itemIds={theirs.map((t) => t.id)} label={`Download ${v.label}'s starred as ZIP`} />
                     <a href={`/admin/galleries/${g.id}/stars.csv?visitor=${v.id}`} className="muted">list as CSV</a>
                   </div>
                   <ul className="grid" style={{ margin: "10px 0 20px" }}>
@@ -134,27 +134,27 @@ export default async function GalleryAdmin({ params, searchParams }: { params: P
 
         {tab === "downloads" && (
           downloads.length === 0 ? <p className="muted">No downloads yet.</p> : (
-            <table>
+            <div className="table-scroll"><table>
               <thead><tr><th>When</th><th>Who</th><th>Files</th><th>Format</th><th>Size</th><th>How</th></tr></thead>
               <tbody>
                 {downloads.map((d) => (
-                  <tr key={d.id}><td>{d.createdAt.toLocaleString()}</td><td>{d.visitorName ? `${d.visitorName} (${d.visitorEmail})` : "You (admin)"}</td><td>{d.count}</td><td>{d.format}</td><td>{d.size}</td><td>{d.mode}</td></tr>
+                  <tr key={d.id}><td>{d.createdAt.toLocaleString()}</td><td>{d.visitorName ?? "You (admin)"}{d.visitorEmail && !d.visitorEmail.endsWith("@admin.local") ? ` (${d.visitorEmail})` : ""}</td><td>{d.count}</td><td>{d.format}</td><td>{d.size}</td><td>{d.mode}</td></tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
           )
         )}
 
         {tab === "visitors" && (
           visitors.length === 0 ? <p className="muted">No visitors yet.</p> : (
-            <table>
-              <thead><tr><th>Name</th><th>Email</th><th>First visit</th><th>Last seen</th><th>Stars</th></tr></thead>
+            <div className="table-scroll"><table>
+              <thead><tr><th>Visitor</th><th>First visit</th><th>Last seen</th><th>Stars</th></tr></thead>
               <tbody>
                 {visitors.map((v) => (
-                  <tr key={v.id}><td>{v.name}</td><td>{v.email}</td><td>{v.createdAt.toLocaleString()}</td><td>{v.lastSeenAt.toLocaleString()}</td><td>{v.stars}</td></tr>
+                  <tr key={v.id}><td>{v.label}{v.email && !v.email.endsWith("@admin.local") && <span className="muted"> · {v.email}</span>}</td><td>{v.createdAt.toLocaleString()}</td><td>{v.lastSeenAt.toLocaleString()}</td><td>{v.stars}</td></tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
           )
         )}
 

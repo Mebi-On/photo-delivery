@@ -1,6 +1,7 @@
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { sortItems } from "./order";
+import { visitorLabels } from "./access-rules";
 
 export async function galleryAdminData(id: string) {
   const gallery = await db.query.collections.findFirst({ where: eq(schema.collections.id, id) });
@@ -11,14 +12,17 @@ export async function galleryAdminData(id: string) {
 
   const comments = itemIds.length ? await db.select({
     id: schema.comments.id, itemId: schema.comments.itemId, body: schema.comments.body, isAdmin: schema.comments.isAdmin,
-    readByAdmin: schema.comments.readByAdmin, createdAt: schema.comments.createdAt, authorName: schema.visitors.name, authorEmail: schema.visitors.email,
+    readByAdmin: schema.comments.readByAdmin, createdAt: schema.comments.createdAt, visitorId: schema.comments.visitorId, authorEmail: schema.visitors.email,
   }).from(schema.comments).leftJoin(schema.visitors, eq(schema.comments.visitorId, schema.visitors.id))
     .where(inArray(schema.comments.itemId, itemIds)).orderBy(desc(schema.comments.createdAt)) : [];
 
-  const visitors = await db.select({
+  const visitorRows = await db.select({
     id: schema.visitors.id, name: schema.visitors.name, email: schema.visitors.email, createdAt: schema.visitors.createdAt, lastSeenAt: schema.visitors.lastSeenAt,
     stars: sql<number>`(select count(*)::int from stars s join media_items m on m.id = s.item_id where s.visitor_id = visitors.id and m.removed_at is null)`,
   }).from(schema.visitors).where(eq(schema.visitors.collectionId, id)).orderBy(desc(schema.visitors.lastSeenAt));
+  const labels = visitorLabels(visitorRows);
+  const visitors = visitorRows.map((v) => ({ ...v, label: labels.get(v.id)! }));
+  const commentsLabelled = comments.map((c) => ({ ...c, authorName: c.visitorId ? labels.get(c.visitorId) ?? "Guest" : null }));
 
   const starRows = itemIds.length ? await db.select({ visitorId: schema.stars.visitorId, itemId: schema.stars.itemId })
     .from(schema.stars).where(inArray(schema.stars.itemId, itemIds)) : [];
@@ -34,7 +38,7 @@ export async function galleryAdminData(id: string) {
 
   const downloads = await db.select({
     id: schema.downloadLogs.id, createdAt: schema.downloadLogs.createdAt, format: schema.downloadLogs.format, size: schema.downloadLogs.size,
-    mode: schema.downloadLogs.mode, count: sql<number>`cardinality(${schema.downloadLogs.itemIds})`, visitorName: schema.visitors.name, visitorEmail: schema.visitors.email,
+    mode: schema.downloadLogs.mode, count: sql<number>`cardinality(${schema.downloadLogs.itemIds})`, visitorId: schema.downloadLogs.visitorId, visitorEmail: schema.visitors.email,
   }).from(schema.downloadLogs).leftJoin(schema.visitors, eq(schema.downloadLogs.visitorId, schema.visitors.id))
     .where(eq(schema.downloadLogs.collectionId, id)).orderBy(desc(schema.downloadLogs.createdAt)).limit(500);
 
@@ -46,7 +50,7 @@ export async function galleryAdminData(id: string) {
     thumbErrors: live.filter((i) => i.thumbError).length,
   };
   // Per-photo view for the admin Photos tab: who starred it, how many comments.
-  const nameByVisitor = new Map(visitors.map((v) => [v.id, v.name]));
+  const nameByVisitor = labels;
   const starrers = new Map<string, string[]>();
   for (const s of starRows) {
     if (itemById.get(s.itemId)?.removedAt) continue;
@@ -64,21 +68,25 @@ export async function galleryAdminData(id: string) {
     width: i.width, height: i.height,
     thumbError: i.thumbError, starredBy: starrers.get(i.id) ?? [], comments: commentCount.get(i.id) ?? 0, unread: unreadCount.get(i.id) ?? 0,
   }));
-  return { gallery, itemById, comments, visitors, starsByVisitor, downloads, stats, photos };
+  const downloadsLabelled = downloads.map((d) => ({ ...d, visitorName: d.visitorId ? labels.get(d.visitorId) ?? "Guest" : null }));
+  return { gallery, itemById, comments: commentsLabelled, visitors, starsByVisitor, downloads: downloadsLabelled, stats, photos };
 }
 
 export async function starsCsv(collectionId: string, visitorId?: string | null): Promise<string> {
+  const all = await db.select({ id: schema.visitors.id, name: schema.visitors.name, createdAt: schema.visitors.createdAt })
+    .from(schema.visitors).where(eq(schema.visitors.collectionId, collectionId));
+  const labels = visitorLabels(all);
   const rows = await db.select({
-    name: schema.visitors.name, email: schema.visitors.email, section: schema.mediaItems.section,
-    fileName: schema.mediaItems.fileName, rawFileName: schema.mediaItems.rawFileName, removedAt: schema.mediaItems.removedAt, starredAt: schema.stars.createdAt,
+    visitorId: schema.visitors.id, email: schema.visitors.email, section: schema.mediaItems.section,
+    fileName: schema.mediaItems.fileName, rawFileName: schema.mediaItems.rawFileName, starredAt: schema.stars.createdAt,
   }).from(schema.stars)
     .innerJoin(schema.visitors, eq(schema.stars.visitorId, schema.visitors.id))
     .innerJoin(schema.mediaItems, eq(schema.stars.itemId, schema.mediaItems.id))
     .where(and(eq(schema.visitors.collectionId, collectionId), isNull(schema.mediaItems.removedAt), visitorId ? eq(schema.visitors.id, visitorId) : undefined));
   const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-  const sorted = sortItems(rows).sort((a, b) => a.email.localeCompare(b.email));
+  const sorted = sortItems(rows).sort((a, b) => (labels.get(a.visitorId) ?? "").localeCompare(labels.get(b.visitorId) ?? ""));
   const lines = [["visitor", "email", "section", "file", "raw file", "starred at"].map(esc).join(",")];
-  for (const r of sorted) lines.push([r.name, r.email, r.section, r.fileName, r.rawFileName, r.starredAt.toISOString()].map(esc).join(","));
+  for (const r of sorted) lines.push([labels.get(r.visitorId), r.email, r.section, r.fileName, r.rawFileName, r.starredAt.toISOString()].map(esc).join(","));
   return lines.join("\n") + "\n";
 }
 

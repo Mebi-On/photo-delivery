@@ -32,7 +32,7 @@ export default async function PortfolioAdmin() {
       <h2>Albums</h2>
       {albums.length === 0 ? <p>No albums yet.</p> : (
         <form action={updateAlbums}>
-          <table>
+          <div className="table-scroll"><table>
             <thead><tr><th>Order</th><th>Album</th><th>Items</th><th>Cover</th><th>Last synced</th></tr></thead>
             <tbody>
               {albums.map((a, i) => (
@@ -50,7 +50,7 @@ export default async function PortfolioAdmin() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
           <button>Save order and covers</button>
         </form>
       )}

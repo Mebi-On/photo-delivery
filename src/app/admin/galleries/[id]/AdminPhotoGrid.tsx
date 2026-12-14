@@ -71,7 +71,7 @@ export function AdminPhotoGrid({ photos, slug }: { photos: AdminPhoto[]; slug: s
   return (
     <div ref={wrapRef}>
     {live.length > 0 && (
-      <div className="toolbar">
+      <div className="toolbar admin-tools">
         <div className="row">
           <span className="count-pill">{selected.size} selected</span>
           <button type="button" onClick={() => setSelected(new Set(live.map((p) => p.id)))}>Select all</button>

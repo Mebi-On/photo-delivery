@@ -98,6 +98,7 @@ th { font-weight: 600; color: var(--muted); font-size: 13px; }
 
 /* Admin */
 .admin-bar { background: var(--fg); color: #fff; padding: 8px 20px; font-size: 14px; }
+.admin-bar .nav-links { flex: 1; }
 .admin-bar a, .admin-bar button { color: #fff; }
 .admin-bar button { background: transparent; border-color: #555; padding: 4px 10px; }
 .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin: 18px 0; flex-wrap: wrap; }
@@ -175,3 +176,74 @@ th { font-weight: 600; color: var(--muted); font-size: 13px; }
 .jtile { outline: none; }
 .jtile.cursor .jbox { outline: 3px solid #f5b400; outline-offset: 3px; }
 .jtile.cursor.selected .jbox { outline-color: #f5b400; }
+
+/* ---------- Touch screens ---------- */
+.jtile { -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.gallery.touch .jtile .star-slot { opacity: 1; pointer-events: auto; } /* no hover on touch: star always shown */
+.gallery.touch .jtile .actions { display: none; }                        /* info/open live in the photo view */
+.gallery.touch .star-svg:not(.on) path { fill: rgba(0,0,0,.25); }
+
+/* ---------- Toolbars: full on wide screens, compact on phones ---------- */
+.toolbar.compact { display: none; }
+.compact-hint { display: none; }
+.more-menu { position: relative; }
+.more-menu > button { font-size: 18px; line-height: 1; padding: 6px 12px; }
+.more-menu .menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; min-width: 200px; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 8px 24px rgba(0,0,0,.15); padding: 6px; display: flex; flex-direction: column; }
+.more-menu .menu button { border: none; text-align: left; padding: 10px 12px; border-radius: 6px; font-size: 15px; }
+.more-menu .menu button:hover:not(:disabled) { background: #f2f2f4; }
+
+/* Bottom action bar (phones, touch tablets) */
+.bottom-bar { display: none; position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; background: rgba(255,255,255,.97); backdrop-filter: blur(8px); border-top: 1px solid var(--line); padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); box-shadow: 0 -6px 20px rgba(0,0,0,.08); flex-direction: column; gap: 10px; animation: slide-up .18s ease-out; }
+.bottom-bar.show-touch { display: flex; }
+.bottom-bar button { padding: 10px 16px; font-size: 15px; }
+.download-sheet { display: flex; flex-direction: column; gap: 8px; }
+.download-sheet select, .download-sheet button { width: 100%; padding: 10px 12px; font-size: 15px; }
+@keyframes slide-up { from { transform: translateY(100%); } to { transform: translateY(0); } }
+.gallery.has-selection { padding-bottom: 90px; }
+
+@media (max-width: 700px) {
+  main { padding: 14px 12px 60px; }
+  h1 { font-size: 22px; }
+  .toolbar.desk { display: none; }
+  .toolbar.compact { display: flex; align-items: center; gap: 8px; }
+  .compact-hint { display: block; margin: 0 0 8px; }
+  .bottom-bar { display: flex; }
+  .masonry, .mcol { gap: 4px; }
+  .banner { font-size: 13px; }
+  .viewer { gap: 14px; }
+  .viewer .media { min-height: 0; border-radius: 6px; }
+}
+
+/* ---------- Admin on small screens ---------- */
+.admin-bar .menu-toggle { display: none; }
+.tabs { overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.tabs::-webkit-scrollbar { display: none; }
+.tabs a { white-space: nowrap; flex: none; }
+.table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.table-scroll table { min-width: 560px; }
+@media (max-width: 700px) {
+  .admin-bar { flex-wrap: wrap; padding: 10px 14px; }
+  .admin-bar .menu-toggle { display: inline-block; margin-left: auto; }
+  .admin-bar .nav-links { display: none; width: 100%; flex-direction: column; gap: 4px; padding-top: 8px; }
+  .admin-bar .nav-links.open { display: flex; }
+  .admin-bar .nav-links a, .admin-bar .nav-links button { padding: 10px 4px; font-size: 16px; text-align: left; }
+  .admin-bar .nav-links .spacer { display: none; }
+}
+
+/* ---------- Scrolling ---------- */
+html { -webkit-text-size-adjust: 100%; }
+html, body { overscroll-behavior-y: auto; } /* keep the browser's own bounce where it has one */
+#bounce-root { will-change: auto; }
+
+/* Admin photo toolbar on phones: compact, filters in one swipeable row */
+@media (max-width: 700px) {
+  .chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .chips::-webkit-scrollbar { display: none; }
+  .chips .btn { flex: none; white-space: nowrap; }
+  .admin-tools .row { gap: 6px; }
+  .admin-tools button, .admin-tools select { padding: 6px 10px; font-size: 13px; }
+  .admin-tools form.row { width: 100%; }
+  .admin-tools form.row select { flex: 1; }
+  main > .row h1 { width: 100%; }
+}
+@media (hover: none) and (pointer: coarse) { .admin-tools .hint { display: none; } }
