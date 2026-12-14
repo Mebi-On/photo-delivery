@@ -7,6 +7,7 @@ import { FileInfo } from "@/components/FileInfo";
 import { useStarSync } from "@/lib/use-stars";
 import { StarIcon } from "@/components/StarIcon";
 import { toColumns, COLUMN_WIDTH } from "@/lib/masonry";
+import { useGridKeys } from "@/lib/use-grid-keys";
 
 interface Props {
   slug: string;
@@ -76,6 +77,7 @@ export function GalleryClient({ slug, items: initial, canStar, showStars, showCo
     }
     setSelected((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
     setLastClicked(id);
+    keysClicked(id);
   };
   const open = (id: string) => router.push(`/g/${slug}/i/${id}`);
   const selectMany = (ids: string[]) => setSelected((s) => new Set([...s, ...ids]));
@@ -109,6 +111,21 @@ export function GalleryClient({ slug, items: initial, canStar, showStars, showCo
   const myStars = items.filter((i) => i.starredByMe).length;
   const convertCount = selectedItems.filter((i) => i.kind !== "VIDEO").length;
   const overLimit = isConverted && convertLimit !== null && convertCount > convertLimit;
+
+  // The on-screen layout, shared by the drawing below and the arrow keys.
+  const layout = useMemo(
+    () => sections.map((sec) => ({ section: sec.section, items: sec.items, columns: toColumns(sec.items, cols, ratioOf) })),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [sections, cols, ratios],
+  );
+  const keySections = useMemo(() => layout.map((l) => ({ columns: l.columns.map((c) => c.map((i) => i.id)) })), [layout]);
+  const order = useMemo(() => visible.map((i) => i.id), [visible]);
+  const { cursor, clicked: keysClicked } = useGridKeys({
+    order, sections: keySections, selected, setSelected, lastClicked,
+    onOpen: open,
+    onStar: showStars && canStar ? star : undefined,
+    onEscape: () => { if (infoFor) { setInfoFor(null); return true; } return false; },
+  });
 
   return (
     <div ref={wrapRef}>
@@ -150,13 +167,13 @@ export function GalleryClient({ slug, items: initial, canStar, showStars, showCo
             </form>
           )}
         </div>
-        <p className="muted hint">Click photos to select · Shift-click to select a range · Double-click or ⤢ to open</p>
+        <p className="muted hint">Click or Space to select · Shift-click or Shift + arrows for a range{showStars && canStar ? " · S to star" : ""} · Enter or double-click to open · Esc to clear</p>
         {hasVideo && isConverted && <p className="muted">Videos are always downloaded in their original format.</p>}
         {overLimit && <p className="error">Converting works for up to {convertLimit} photos at a time. Choose &quot;Original&quot; or select fewer.</p>}
         {!overLimit && convertLimit === null && selected.size > 100 && isConverted && <p className="muted">Large converted downloads are prepared in the background; you will get a link when ready.</p>}
       </div>
 
-      {sections.map((sec) => (
+      {layout.map((sec) => (
         <section key={sec.section || "_root"}>
           {sec.section && (
             <div className="row">
@@ -165,7 +182,7 @@ export function GalleryClient({ slug, items: initial, canStar, showStars, showCo
             </div>
           )}
           <div className="masonry" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
-            {toColumns(sec.items, cols, ratioOf).map((column, ci) => (
+            {sec.columns.map((column, ci) => (
               <div className="mcol" key={ci}>
               {column.map((item) => {
               const r = ratioOf(item);
@@ -173,14 +190,14 @@ export function GalleryClient({ slug, items: initial, canStar, showStars, showCo
               return (
                 <div
                   key={item.id}
-                  className={`jtile${isSel ? " selected" : ""}${item.starredByMe ? " starred" : ""}`}
+                  data-photo-id={item.id}
+                  className={`jtile${isSel ? " selected" : ""}${item.starredByMe ? " starred" : ""}${cursor === item.id ? " cursor" : ""}`}
                   onClick={(e) => onTileClick(e, item.id)}
                   onDoubleClick={() => open(item.id)}
                   role="button"
                   aria-pressed={isSel}
                   aria-label={`${item.fileName}${isSel ? " (selected)" : ""}`}
-                  tabIndex={0}
-                  onKeyDown={(e) => { if (e.key === " ") { e.preventDefault(); onTileClick(e as unknown as React.MouseEvent, item.id); } if (e.key === "Enter") open(item.id); }}
+                  tabIndex={-1}
                 >
                   <div className="jbox" style={{ aspectRatio: String(r) }}>
                     {broken.has(item.id)

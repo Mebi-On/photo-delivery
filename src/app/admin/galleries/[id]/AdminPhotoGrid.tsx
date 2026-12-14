@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useMemo, useEffect, useRef, useState } from "react";
 import { StarIcon } from "@/components/StarIcon";
 import { toColumns, COLUMN_WIDTH } from "@/lib/masonry";
 import { DownloadForm } from "@/components/DownloadForm";
+import { useGridKeys } from "@/lib/use-grid-keys";
 
 export interface AdminPhoto {
   id: string;
@@ -27,7 +28,7 @@ export function AdminPhotoGrid({ photos, slug }: { photos: AdminPhoto[]; slug: s
   const [broken, setBroken] = useState<Set<string>>(new Set());
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [lastClicked, setLastClicked] = useState<string | null>(null);
-  const live = photos.filter((p) => !p.removed);
+  const live = useMemo(() => photos.filter((p) => !p.removed), [photos]);
 
   // Changing the filter tab clears the selection.
   useEffect(() => setSelected(new Set()), [photos]);
@@ -40,6 +41,7 @@ export function AdminPhotoGrid({ photos, slug }: { photos: AdminPhoto[]; slug: s
     }
     setSelected((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
     setLastClicked(id);
+    keysClicked(id);
   };
 
   useEffect(() => {
@@ -54,6 +56,18 @@ export function AdminPhotoGrid({ photos, slug }: { photos: AdminPhoto[]; slug: s
 
   const ratioOf = (p: AdminPhoto) => ratios[p.id] ?? (p.width && p.height ? p.width / p.height : 1.5);
 
+  const columns = useMemo(
+    () => toColumns(photos, cols, ratioOf),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [photos, cols, ratios],
+  );
+  const order = useMemo(() => live.map((p) => p.id), [live]);
+  const keySections = useMemo(() => [{ columns: columns.map((c) => c.filter((p) => !p.removed).map((p) => p.id)) }], [columns]);
+  const { cursor, clicked: keysClicked } = useGridKeys({
+    order, sections: keySections, selected, setSelected, lastClicked,
+    onOpen: (id) => window.open(`/g/${slug}/i/${id}`, "_blank"),
+  });
+
   return (
     <div ref={wrapRef}>
     {live.length > 0 && (
@@ -66,16 +80,16 @@ export function AdminPhotoGrid({ photos, slug }: { photos: AdminPhoto[]; slug: s
           <span className="spacer" />
           <DownloadForm slug={slug} itemIds={[...selected]} />
         </div>
-        <p className="muted hint">Click photos to select · Shift-click for a range · Double-click to open</p>
+        <p className="muted hint">Click or Space to select · Shift-click or Shift + arrows for a range · Enter or double-click to open · Esc to clear</p>
       </div>
     )}
     <div className="masonry" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
-      {toColumns(photos, cols, ratioOf).map((column, ci) => (
+      {columns.map((column, ci) => (
         <div className="mcol" key={ci}>
           {column.map((p) => {
             const r = ratioOf(p);
             return (
-              <div key={p.id} className={`jtile admin-tile${selected.has(p.id) ? " selected" : ""}`}
+              <div key={p.id} data-photo-id={p.id} tabIndex={-1} className={`jtile admin-tile${selected.has(p.id) ? " selected" : ""}${cursor === p.id ? " cursor" : ""}`}
                 onClick={(e) => { if (!p.removed) onTileClick(e, p.id); }}
                 onDoubleClick={() => { if (!p.removed) window.open(`/g/${slug}/i/${p.id}`, "_blank"); }}>
                 <div className="jbox" style={{ aspectRatio: String(r) }}>
