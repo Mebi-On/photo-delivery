@@ -126,7 +126,7 @@ th { font-weight: 600; color: var(--muted); font-size: 13px; }
 .jtile .badge { position: absolute; bottom: 8px; left: 8px; background: rgba(0,0,0,.6); color: #fff; font-size: 11px; padding: 2px 7px; border-radius: 999px; }
 
 /* Hover actions (top-right). The star stays visible on starred photos. */
-.jtile .actions { position: absolute; top: 6px; right: 6px; display: flex; gap: 4px; opacity: 0; transition: opacity .12s; }
+.jtile .actions { position: absolute; top: 6px; right: 6px; display: flex; flex-direction: row-reverse; gap: 4px; opacity: 0; transition: opacity .12s; }
 .jtile:hover .actions, .jtile:focus-within .actions { opacity: 1; }
 .icon-btn { width: 30px; height: 30px; padding: 0; border-radius: 50%; border: none; background: rgba(255,255,255,.92); color: #333; font-size: 16px; line-height: 30px; text-align: center; box-shadow: 0 1px 3px rgba(0,0,0,.3); }
 .icon-btn:hover:not(:disabled) { background: #fff; transform: scale(1.08); }
@@ -136,7 +136,7 @@ th { font-weight: 600; color: var(--muted); font-size: 13px; }
 .star-btn.on:hover:not(:disabled) { background: rgba(0,0,0,.4); }
 .star-btn:disabled { opacity: 1; cursor: default; }
 .jtile.starred .actions { opacity: 1; }
-.jtile.starred:not(:hover):not(:focus-within) .actions .icon-btn:not(.star-btn) { display: none; }
+.jtile.starred:not(:hover):not(:focus-within) .actions .icon-btn:not(.star-btn) { visibility: hidden; }
 
 .jtile .meta-chips { position: absolute; bottom: 8px; right: 8px; display: flex; gap: 4px; }
 .jtile .meta-chips span { background: rgba(0,0,0,.6); color: #fff; font-size: 11px; padding: 2px 7px; border-radius: 999px; }
@@ -165,3 +165,8 @@ th { font-weight: 600; color: var(--muted); font-size: 13px; }
 .admin-caption { padding: 4px 2px 2px; font-size: 12px; color: var(--muted); display: flex; flex-direction: column; gap: 1px; }
 .admin-caption .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .admin-caption .who { color: #8a6d00; }
+
+/* "New version available" bar */
+.update-bar { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 100; display: flex; align-items: center; gap: 12px; background: var(--fg); color: #fff; padding: 10px 12px 10px 18px; border-radius: 999px; font-size: 14px; box-shadow: 0 6px 24px rgba(0,0,0,.25); }
+.update-bar button { background: #fff; color: var(--fg); border: none; border-radius: 999px; padding: 6px 14px; font-weight: 600; }
+.update-bar button.dismiss { background: transparent; color: #bbb; padding: 4px 6px; font-weight: 400; }
