@@ -1,19 +1,32 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { toggleStar } from "../../actions";
+import { useCallback, useState } from "react";
 import { StarIcon } from "@/components/StarIcon";
+import { useStarSync } from "@/lib/use-stars";
 
 export function StarButton({ slug, itemId, starred: s0, count: c0, canStar }: { slug: string; itemId: string; starred: boolean; count: number; canStar: boolean }) {
-  const [state, setState] = useState({ starred: s0, count: c0 });
-  const [pending, start] = useTransition();
+  const [starred, setStarred] = useState(s0);
+  const [count, setCount] = useState(c0);
+  const onSaved = useCallback((counts: Record<string, number>) => { if (itemId in counts) setCount(counts[itemId]); }, [itemId]);
+  const onFailed = useCallback((_ids: string[], wanted: boolean) => {
+    setStarred(!wanted);
+    setCount((c) => Math.max(0, c + (wanted ? -1 : 1)));
+    alert("Could not save your star. Please try again.");
+  }, []);
+  const requestStars = useStarSync(slug, onSaved, onFailed);
+
   if (!canStar) {
-    return state.count > 0 ? <span className="star-plain"><StarIcon on size={22} /> Starred by {state.count}</span> : null;
+    return count > 0 ? <span className="star-plain"><StarIcon on size={22} /> Starred by {count}</span> : null;
   }
+  const toggle = () => {
+    const on = !starred;
+    setStarred(on);
+    setCount((c) => Math.max(0, c + (on ? 1 : -1)));
+    requestStars([itemId], on);
+  };
   return (
-    <button type="button" disabled={pending} aria-pressed={state.starred} className="star-plain-btn"
-      onClick={() => start(async () => setState(await toggleStar(slug, itemId)))}>
-      <span className="star-plain"><StarIcon on={state.starred} size={22} />{state.starred ? "Starred" : "Star this photo"}</span>
+    <button type="button" aria-pressed={starred} className="star-plain-btn" onClick={toggle}>
+      <span className="star-plain"><StarIcon on={starred} size={22} />{starred ? "Starred" : "Star this photo"}</span>
     </button>
   );
 }

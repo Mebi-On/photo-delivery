@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { ItemView } from "@/lib/gallery-data";
 import { FileInfo } from "@/components/FileInfo";
-import { setStars } from "./actions";
+import { useStarSync } from "@/lib/use-stars";
 import { StarIcon } from "@/components/StarIcon";
 import { toColumns, COLUMN_WIDTH } from "@/lib/masonry";
 
@@ -34,7 +34,6 @@ export function GalleryClient({ slug, items: initial, canStar, showStars, showCo
   const [broken, setBroken] = useState<Set<string>>(new Set());
   const [cols, setCols] = useState(4);
   const wrapRef = useRef<HTMLDivElement>(null);
-  const [, startTransition] = useTransition();
   useEffect(() => setReady(true), []);
 
   // Number of columns follows the window width.
@@ -81,20 +80,21 @@ export function GalleryClient({ slug, items: initial, canStar, showStars, showCo
   const open = (id: string) => router.push(`/g/${slug}/i/${id}`);
   const selectMany = (ids: string[]) => setSelected((s) => new Set([...s, ...ids]));
 
-  /** Star/unstar a set of photos: optimistic update, then the server's counts. */
+  // Stars: the screen shows the wanted value at once; the server's counts only fill in "starred by N".
+  const onSaved = useCallback((counts: Record<string, number>) => {
+    setItems((all) => all.map((i) => (i.id in counts ? { ...i, starCount: counts[i.id] } : i)));
+  }, []);
+  const onFailed = useCallback((ids: string[], wanted: boolean) => {
+    const failed = new Set(ids);
+    setItems((all) => all.map((i) => (failed.has(i.id) && i.starredByMe === wanted ? { ...i, starredByMe: !wanted, starCount: i.starCount + (wanted ? -1 : 1) } : i)));
+    alert("Could not save your stars. Please check your connection and try again.");
+  }, []);
+  const requestStars = useStarSync(slug, onSaved, onFailed);
+
   const applyStars = (ids: string[], on: boolean) => {
     const target = new Set(ids);
-    const before = items;
-    setItems((all) => all.map((i) => (target.has(i.id) && i.starredByMe !== on ? { ...i, starredByMe: on, starCount: i.starCount + (on ? 1 : -1) } : i)));
-    startTransition(async () => {
-      try {
-        const counts = await setStars(slug, ids, on);
-        setItems((all) => all.map((i) => (i.id in counts ? { ...i, starredByMe: on, starCount: counts[i.id] } : i)));
-      } catch {
-        setItems(before);
-        alert("Could not save your stars. Please try again.");
-      }
-    });
+    setItems((all) => all.map((i) => (target.has(i.id) && i.starredByMe !== on ? { ...i, starredByMe: on, starCount: Math.max(0, i.starCount + (on ? 1 : -1)) } : i)));
+    requestStars(ids, on);
   };
   /** Clicking the star on a selected photo stars the whole selection. */
   const star = (id: string) => {
