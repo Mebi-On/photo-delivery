@@ -6,6 +6,7 @@ import { videoMime } from "@/lib/media-types";
 import { ensureThumbs } from "@/lib/thumbs";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60; // first view of a RAW photo reads its embedded preview from Drive
 
 /** thumb | preview: cached WebP derivatives. stream: video bytes with Range support. */
 export async function GET(req: Request, { params }: { params: Promise<{ itemId: string; variant: string }> }) {

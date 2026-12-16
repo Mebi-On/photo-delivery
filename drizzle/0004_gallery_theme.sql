@@ -1,0 +1,1 @@
+ALTER TABLE "collections" ADD COLUMN "theme" text DEFAULT 'auto' NOT NULL;

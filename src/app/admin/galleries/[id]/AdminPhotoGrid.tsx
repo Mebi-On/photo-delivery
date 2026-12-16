@@ -7,6 +7,8 @@ import { StarIcon } from "@/components/StarIcon";
 import { toColumns, COLUMN_WIDTH } from "@/lib/masonry";
 import { DownloadForm } from "@/components/DownloadForm";
 import { useGridKeys } from "@/lib/use-grid-keys";
+import { Lbl } from "@/components/Lbl";
+import { NoPreview } from "@/components/NoPreview";
 
 export interface AdminPhoto {
   id: string;
@@ -103,14 +105,19 @@ export function AdminPhotoGrid({ photos, slug, galleryId, folders, activeFolderI
     <div ref={wrapRef}>
     {live.length > 0 && (
       <div className="toolbar admin-tools">
-        <div className="row">
-          <span className="count-pill">{selected.size} selected</span>
-          <button type="button" onClick={() => setSelected(new Set(live.map((p) => p.id)))}>Select all</button>
-          <button type="button" onClick={() => setSelected(new Set(live.filter((p) => p.starredBy.length).map((p) => p.id)))}>Select starred</button>
-          <button type="button" onClick={() => setSelected(new Set())} disabled={selected.size === 0}>Clear</button>
-          {selected.size > 0 && (
+        {selected.size === 0 ? (
+          <div className="bar">
+            <span className="count-pill">{live.length} photos</span>
+            <button type="button" onClick={() => setSelected(new Set(live.map((p) => p.id)))}><Lbl long="Select all" short="All" /></button>
+            <button type="button" onClick={() => setSelected(new Set(live.filter((p) => p.starredBy.length).map((p) => p.id)))}><Lbl long="Select starred" short="★" /></button>
+            <span className="spacer" />
+            <span className="muted hint-inline">Click to select · Shift for a range · double-click to open</span>
+          </div>
+        ) : (
+          <div className="bar selecting">
+            <span className="count-pill accent"><Lbl long={`${selected.size} selected`} short={`✓ ${selected.size}`} /></span>
             <div className="more-menu folder-add">
-              <button type="button" disabled={busy} aria-expanded={folderMenu} onClick={() => setFolderMenu((o) => !o)}>📁 Add to folder ▾</button>
+              <button type="button" disabled={busy} aria-expanded={folderMenu} onClick={() => setFolderMenu((o) => !o)}><Lbl long="📁 Add to folder ▾" short="📁 ▾" /></button>
               {folderMenu && (
                 <div className="menu" role="menu">
                   {folders.filter((f) => f.id !== activeFolderId).map((f) => (
@@ -123,15 +130,15 @@ export function AdminPhotoGrid({ photos, slug, galleryId, folders, activeFolderI
                 </div>
               )}
             </div>
-          )}
-          {selected.size > 0 && activeFolderId && (
-            <button type="button" disabled={busy} onClick={() => folderAct(() => removeFromFolderAction(activeFolderId, [...selected]), `Removed ${selected.size} from this folder`, true)}>Remove from folder</button>
-          )}
-          <span className="spacer" />
-          <DownloadForm slug={slug} itemIds={[...selected]} />
-        </div>
-        {note && <p className="ok" role="status">{note}</p>}
-        <p className="muted hint">Click or Space to select · Shift-click or Shift + arrows for a range · Enter or double-click to open · Esc to clear</p>
+            {activeFolderId && (
+              <button type="button" disabled={busy} onClick={() => folderAct(() => removeFromFolderAction(activeFolderId, [...selected]), `Removed ${selected.size} from this folder`, true)}><Lbl long="Remove from folder" short="📁✕" /></button>
+            )}
+            <button type="button" onClick={() => setSelected(new Set())}><Lbl long="✕ Clear" short="✕" /></button>
+            <span className="spacer" />
+            <DownloadForm slug={slug} itemIds={[...selected]} />
+          </div>
+        )}
+        {note && <p className="toolbar-note ok" role="status">{note}</p>}
       </div>
     )}
     <div className="masonry" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
@@ -145,7 +152,7 @@ export function AdminPhotoGrid({ photos, slug, galleryId, folders, activeFolderI
                 onDoubleClick={() => { if (!p.removed) window.open(`/g/${slug}/i/${p.id}`, "_blank"); }}>
                 <div className="jbox" style={{ aspectRatio: String(r) }}>
                   {p.removed || broken.has(p.id)
-                    ? <div className="placeholder">{p.removed ? "Removed from Drive" : "No preview"}<br />{p.fileName}</div>
+                    ? <NoPreview fileName={p.fileName} kind={p.kind} note={p.removed ? "Removed from Drive" : "No preview"} />
                     : (
                       <img src={`/api/media/${p.id}/thumb`} alt={p.fileName} loading="lazy" decoding="async"
                         ref={(im) => {
