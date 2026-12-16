@@ -5,6 +5,7 @@ import { galleryAdminData } from "@/lib/admin-data";
 import { Thumb } from "@/components/Thumb";
 import { AdminBar } from "../../AdminBar";
 import { AdminPhotoGrid } from "./AdminPhotoGrid";
+import { FolderChip } from "./FolderChip";
 import { DownloadForm } from "@/components/DownloadForm";
 import { ActionForm } from "../../AdminForms";
 import { GallerySettingsFields } from "../../GallerySettingsFields";
@@ -22,7 +23,7 @@ export default async function GalleryAdmin({ params, searchParams }: { params: P
   const tab: Tab = (TABS as readonly string[]).includes(sp.tab ?? "") ? (sp.tab as Tab) : "photos";
   const data = await galleryAdminData(id);
   if (!data || data.gallery.type !== "GALLERY") notFound();
-  const { gallery: g, itemById, comments, visitors, starsByVisitor, downloads, stats, photos } = data;
+  const { gallery: g, itemById, comments, visitors, starsByVisitor, downloads, stats, photos, folders } = data;
   const unread = comments.filter((c) => !c.readByAdmin).length;
   const starredPhotos = photos.filter((p) => p.starredBy.length > 0 && !p.removed).length;
   const allStarredIds = photos.filter((p) => p.starredBy.length > 0 && !p.removed).map((p) => p.id);
@@ -32,8 +33,10 @@ export default async function GalleryAdmin({ params, searchParams }: { params: P
   };
 
   const filter = sp.filter ?? "all";
+  const activeFolder = filter.startsWith("folder:") ? folders.find((f) => f.id === filter.slice(7)) ?? null : null;
   const shownPhotos = photos.filter((p) =>
-    filter === "starred" ? p.starredBy.length > 0 && !p.removed
+    activeFolder ? !p.removed && p.folders.includes(activeFolder.id)
+    : filter === "starred" ? p.starredBy.length > 0 && !p.removed
     : filter === "commented" ? p.comments > 0
     : filter === "removed" ? p.removed
     : !p.removed);
@@ -66,9 +69,11 @@ export default async function GalleryAdmin({ params, searchParams }: { params: P
               {[["all", "All"], ["starred", "Starred"], ["commented", "With comments"], ["removed", `Removed from Drive (${stats.removed})`]].map(([k, l]) => (
                 <Link key={k} href={`?tab=photos&filter=${k}`} className={`btn${filter === k ? " primary" : ""}`}>{l}</Link>
               ))}
+              {folders.map((f) => <FolderChip key={f.id} folder={f} slug={g.slug} active={activeFolder?.id === f.id} />)}
             </div>
             {shownPhotos.length === 0 && <p className="muted">Nothing here.</p>}
-            <AdminPhotoGrid photos={shownPhotos} slug={g.slug} />
+            <AdminPhotoGrid photos={shownPhotos} slug={g.slug} galleryId={g.id}
+              folders={folders.map((f) => ({ id: f.id, name: f.name }))} activeFolderId={activeFolder?.id ?? null} />
           </>
         )}
 

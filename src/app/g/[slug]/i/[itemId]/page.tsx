@@ -7,6 +7,8 @@ import { MediaView } from "@/components/MediaView";
 import { KeyNav } from "@/components/KeyNav";
 import { StarButton } from "./StarButton";
 import { FileInfo } from "@/components/FileInfo";
+import { FolderTags } from "./FolderTags";
+import { listFolders } from "@/lib/folders";
 import { addComment, deleteComment, editComment } from "../../actions";
 
 export const dynamic = "force-dynamic";
@@ -26,6 +28,7 @@ export default async function ViewerPage({ params }: { params: Promise<{ slug: s
   const prev = idx > 0 ? `/g/${slug}/i/${items[idx - 1].id}` : undefined;
   const next = idx < items.length - 1 ? `/g/${slug}/i/${items[idx + 1].id}` : undefined;
   const comments = g.commentsEnabled || ctx.admin ? await loadComments(item.id) : [];
+  const folderTags = ctx.admin ? (await listFolders(g.id)).map((f) => ({ id: f.id, name: f.name, has: f.itemIds.includes(item.id) })) : null;
   const formats = (ctx.admin ? [...FORMATS] : FORMATS.filter((f) => g.allowedFormats.includes(f)))
     .filter((f) => item.kind !== "VIDEO" || f === "original")
     .filter((f) => f !== "original_raw" || item.hasRaw || item.kind === "RAW");
@@ -49,6 +52,8 @@ export default async function ViewerPage({ params }: { params: Promise<{ slug: s
           {g.starsEnabled && (
             <p><StarButton slug={slug} itemId={item.id} starred={item.starredByMe} count={item.starCount} canStar /> </p>
           )}
+
+          {folderTags && <FolderTags itemId={item.id} galleryId={g.id} folders={folderTags} />}
 
           <details>
             <summary className="muted">File information</summary>

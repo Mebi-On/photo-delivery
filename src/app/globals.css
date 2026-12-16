@@ -247,3 +247,19 @@ html, body { overscroll-behavior-y: auto; } /* keep the browser's own bounce whe
   main > .row h1 { width: 100%; }
 }
 @media (hover: none) and (pointer: coarse) { .admin-tools .hint { display: none; } }
+
+/* Folders */
+.folder-chip { display: inline-flex; align-items: stretch; flex: none; }
+.folder-chip > .btn { border-top-right-radius: 0; border-bottom-right-radius: 0; white-space: nowrap; }
+.folder-chip > .chip-more { border-top-left-radius: 0; border-bottom-left-radius: 0; border-left: none; padding: 6px 10px; }
+.folder-chip .menu { min-width: 230px; }
+.menu-download { display: flex; flex-direction: column; gap: 6px; padding: 6px 8px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); margin: 4px 0; }
+.menu-download select { width: 100%; }
+.menu-download button { border: 1px solid var(--line) !important; text-align: center !important; }
+.folder-tags { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0 12px; font-size: 13px; }
+.folder-tags .tag { display: inline-flex; align-items: center; gap: 4px; background: #eef3ff; border: 1px solid #c9d7fb; border-radius: 999px; padding: 2px 4px 2px 10px; }
+.folder-tags .tag button { border: none; background: transparent; padding: 0 4px; font-size: 12px; color: var(--muted); }
+.folder-tags select { padding: 3px 8px; font-size: 13px; }
+.folder-tabs { margin: 6px 0 4px; }
+@media (max-width: 700px) { .folder-chip .menu { position: fixed; left: 12px; right: 12px; top: auto; bottom: calc(12px + env(safe-area-inset-bottom)); min-width: 0; } }
+.folder-add > button { font-size: 14px; padding: 7px 14px; line-height: normal; }
