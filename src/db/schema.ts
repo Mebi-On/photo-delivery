@@ -122,6 +122,24 @@ export const loginAttempts = pgTable("login_attempts", {
   createdAt: now("created_at"),
 }, (t) => [index("login_attempts_lookup").on(t.ip, t.collectionId, t.createdAt)]);
 
+/**
+ * Folders: named lists inside one gallery that point at its photos.
+ * Nothing is copied: a photo can be in many folders (like Drive shortcuts, but in the database).
+ */
+export const folders = pgTable("folders", {
+  id: id(),
+  collectionId: text("collection_id").notNull().references(() => collections.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  visibleToClient: boolean("visible_to_client").notNull().default(false),
+  createdAt: now("created_at"),
+}, (t) => [uniqueIndex("folders_name").on(t.collectionId, t.name)]);
+
+export const folderItems = pgTable("folder_items", {
+  folderId: text("folder_id").notNull().references(() => folders.id, { onDelete: "cascade" }),
+  itemId: text("item_id").notNull().references(() => mediaItems.id, { onDelete: "cascade" }),
+  addedAt: now("added_at"),
+}, (t) => [primaryKey({ columns: [t.folderId, t.itemId] }), index("folder_items_item").on(t.itemId)]);
+
 const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => "bytea" });
 
 /** Thumbnails/previews when STORAGE_DRIVER=db (free hosting with no separate file storage). */
@@ -143,3 +161,4 @@ export type MediaItem = typeof mediaItems.$inferSelect;
 export type Visitor = typeof visitors.$inferSelect;
 export type Comment = typeof comments.$inferSelect;
 export type DownloadJob = typeof downloadJobs.$inferSelect;
+export type Folder = typeof folders.$inferSelect;

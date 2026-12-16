@@ -2,6 +2,7 @@ import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { sortItems } from "./order";
 import { visitorLabels } from "./access-rules";
+import { listFolders } from "./folders";
 
 export async function galleryAdminData(id: string) {
   const gallery = await db.query.collections.findFirst({ where: eq(schema.collections.id, id) });
@@ -63,13 +64,16 @@ export async function galleryAdminData(id: string) {
     commentCount.set(c.itemId, (commentCount.get(c.itemId) ?? 0) + 1);
     if (!c.readByAdmin) unreadCount.set(c.itemId, (unreadCount.get(c.itemId) ?? 0) + 1);
   }
+  const folders = await listFolders(id);
+  const foldersOf = new Map<string, string[]>();
+  for (const f of folders) for (const itemId of f.itemIds) foldersOf.set(itemId, [...(foldersOf.get(itemId) ?? []), f.id]);
   const photos = sortItems(items).map((i) => ({
     id: i.id, fileName: i.fileName, section: i.section, kind: i.kind, hasRaw: !!i.rawDriveFileId, removed: !!i.removedAt,
-    width: i.width, height: i.height,
+    width: i.width, height: i.height, folders: foldersOf.get(i.id) ?? [],
     thumbError: i.thumbError, starredBy: starrers.get(i.id) ?? [], comments: commentCount.get(i.id) ?? 0, unread: unreadCount.get(i.id) ?? 0,
   }));
   const downloadsLabelled = downloads.map((d) => ({ ...d, visitorName: d.visitorId ? labels.get(d.visitorId) ?? "Guest" : null }));
-  return { gallery, itemById, comments: commentsLabelled, visitors, starsByVisitor, downloads: downloadsLabelled, stats, photos };
+  return { gallery, itemById, comments: commentsLabelled, visitors, starsByVisitor, downloads: downloadsLabelled, stats, photos, folders };
 }
 
 export async function starsCsv(collectionId: string, visitorId?: string | null): Promise<string> {

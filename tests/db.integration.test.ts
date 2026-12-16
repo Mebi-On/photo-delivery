@@ -34,6 +34,7 @@ let pg: EmbeddedPostgres;
 let m: {
   db: typeof import("@/db"); sync: typeof import("@/lib/sync"); data: typeof import("@/lib/gallery-data");
   admin: typeof import("@/lib/admin-data"); rl: typeof import("@/lib/ratelimit"); drizzle: typeof import("drizzle-orm");
+  folders: typeof import("@/lib/folders");
 };
 
 beforeAll(async () => {
@@ -46,7 +47,7 @@ beforeAll(async () => {
   const db = await import("@/db");
   const { migrate } = await import("drizzle-orm/node-postgres/migrator");
   await migrate(db.db, { migrationsFolder: "./drizzle" });
-  m = { db, sync: await import("@/lib/sync"), data: await import("@/lib/gallery-data"), admin: await import("@/lib/admin-data"), rl: await import("@/lib/ratelimit"), drizzle: await import("drizzle-orm") };
+  m = { db, sync: await import("@/lib/sync"), data: await import("@/lib/gallery-data"), admin: await import("@/lib/admin-data"), rl: await import("@/lib/ratelimit"), drizzle: await import("drizzle-orm"), folders: await import("@/lib/folders") };
 }, 120_000);
 
 afterAll(async () => {
@@ -211,5 +212,65 @@ describe("database storage (STORAGE_DRIVER=db)", () => {
     } finally {
       delete process.env.STORAGE_DRIVER;
     }
+  });
+});
+
+describe("folders (same photo in several places, no copies)", () => {
+  it("puts one photo in two folders without copying it, and keeps folders tidy", async () => {
+    const { db, schema } = m.db;
+    const { eq } = m.drizzle;
+    const F = m.folders;
+    const [g] = await db.insert(schema.collections).values({ type: "GALLERY", slug: "fold", name: "Fold", driveFolderId: "rootF" }).returning();
+    queued.worker = false;
+    drive.files = [file("a.jpg"), file("b.jpg"), file("c.jpg")];
+    await m.sync.syncCollection(g.id);
+    queued.worker = true;
+    const items = await m.data.loadGalleryItems(g.id, null);
+    const [a, b, c] = items.map((i) => i.id);
+    const itemCount = async () => (await db.select().from(schema.mediaItems).where(eq(schema.mediaItems.collectionId, g.id))).length;
+    const before = await itemCount();
+
+    const picks = await F.createFolder(g.id, "  Album   picks ", [a, b]);
+    const retouch = await F.createFolder(g.id, "To retouch", [b]);
+    expect(picks.name).toBe("Album picks");
+    let list = await F.listFolders(g.id);
+    expect(list.map((f) => [f.name, f.itemIds.sort()])).toEqual([["Album picks", [a, b].sort()], ["To retouch", [b]]]);
+    expect(await itemCount()).toBe(before); // nothing copied
+
+    // adding twice is harmless; photos from another gallery are ignored
+    const ada = await db.query.collections.findFirst({ where: eq(schema.collections.slug, "ada") });
+    const other = (await m.data.loadGalleryItems(ada!.id, null))[0].id;
+    expect(await F.addToFolder(retouch.id, [b, c, other])).toBe(2); // the other gallery's photo is refused
+    list = await F.listFolders(g.id);
+    expect(list[1].itemIds.sort()).toEqual([b, c].sort());
+
+    // names are unique per gallery (any case), and renames are checked too
+    await expect(F.createFolder(g.id, "album PICKS")).rejects.toThrow("already exists");
+    await expect(F.renameFolder(retouch.id, "Album picks")).rejects.toThrow("already exists");
+    await F.renameFolder(retouch.id, "Retouch");
+
+    // removed from Drive → hidden from folders, membership kept, back when restored
+    drive.files = [file("a.jpg"), file("c.jpg")];
+    queued.worker = false; await m.sync.syncCollection(g.id);
+    list = await F.listFolders(g.id);
+    expect(list[0].itemIds).toEqual([a]);
+    drive.files = [file("a.jpg"), file("b.jpg"), file("c.jpg")];
+    await m.sync.syncCollection(g.id); queued.worker = true;
+    list = await F.listFolders(g.id);
+    expect(list[0].itemIds.sort()).toEqual([a, b].sort());
+
+    // client sees only folders switched on
+    expect(await F.listFolders(g.id, { clientVisibleOnly: true })).toEqual([]);
+    await F.setFolderVisibility(picks.id, true);
+    expect((await F.listFolders(g.id, { clientVisibleOnly: true })).map((f) => f.name)).toEqual(["Album picks"]);
+
+    // removing from one folder leaves the other; deleting a folder keeps the photos
+    await F.removeFromFolder(picks.id, [b]);
+    list = await F.listFolders(g.id);
+    expect(list[0].itemIds).toEqual([a]);
+    expect(list[1].itemIds.sort()).toEqual([b, c].sort());
+    await F.deleteFolder(picks.id);
+    expect((await F.listFolders(g.id)).map((f) => f.name)).toEqual(["Retouch"]);
+    expect(await itemCount()).toBe(before);
   });
 });

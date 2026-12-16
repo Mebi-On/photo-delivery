@@ -20,9 +20,12 @@ interface Props {
   formats: { value: string; label: string }[];
   /** Max photos per converted download when there's no background worker (null = no limit). */
   convertLimit: number | null;
+  /** Folders the photographer chose to show, as tabs. */
+  folders: { id: string; name: string; itemIds: string[] }[];
+  initialFolder: string | null;
 }
 
-export function GalleryClient({ slug, items: initial, canStar, showStars, showComments, downloadsEnabled, formats, convertLimit }: Props) {
+export function GalleryClient({ slug, items: initial, canStar, showStars, showComments, downloadsEnabled, formats, convertLimit, folders, initialFolder }: Props) {
   const router = useRouter();
   const [items, setItems] = useState(initial);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -74,7 +77,19 @@ export function GalleryClient({ slug, items: initial, canStar, showStars, showCo
     return () => document.removeEventListener("click", close);
   }, [infoFor]);
 
-  const visible = onlyStarred ? items.filter((i) => i.starredByMe) : items;
+  const [folderId, setFolderId] = useState<string | null>(folders.some((f) => f.id === initialFolder) ? initialFolder : null);
+  const folderSet = useMemo(() => {
+    const f = folders.find((x) => x.id === folderId);
+    return f ? new Set(f.itemIds) : null;
+  }, [folders, folderId]);
+  const pickFolder = (id: string | null) => {
+    setFolderId(id);
+    setSelected(new Set());
+    const url = new URL(window.location.href);
+    if (id) url.searchParams.set("f", id); else url.searchParams.delete("f");
+    window.history.replaceState(null, "", url); // shareable link to the tab
+  };
+  const visible = items.filter((i) => (!folderSet || folderSet.has(i.id)) && (!onlyStarred || i.starredByMe));
   const sections = useMemo(() => {
     const out: { section: string; items: ItemView[] }[] = [];
     for (const it of visible) {
@@ -196,6 +211,17 @@ export function GalleryClient({ slug, items: initial, canStar, showStars, showCo
   return (
     <div ref={wrapRef} className={`gallery${touch ? " touch" : ""}${selected.size > 0 ? " has-selection" : ""}`}>
       {!ready && <p className="notice">Loading… If this message stays, refresh the page.</p>}
+
+      {folders.length > 0 && (
+        <nav className="tabs folder-tabs" aria-label="Folders">
+          <a href="#" className={folderId === null ? "active" : ""} onClick={(e) => { e.preventDefault(); pickFolder(null); }}>All photos ({items.length})</a>
+          {folders.map((f) => (
+            <a key={f.id} href={`?f=${f.id}`} className={folderId === f.id ? "active" : ""} onClick={(e) => { e.preventDefault(); pickFolder(f.id); }}>
+              {f.name} ({items.filter((i) => f.itemIds.includes(i.id)).length})
+            </a>
+          ))}
+        </nav>
+      )}
 
       {/* Desktop / wide screens */}
       <div className="toolbar desk">

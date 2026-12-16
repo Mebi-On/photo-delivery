@@ -1,6 +1,8 @@
 "use client";
 
-import { useMemo, useEffect, useRef, useState } from "react";
+import { useMemo, useEffect, useRef, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { addToFolderAction, createFolderAction, removeFromFolderAction } from "../../folder-actions";
 import { StarIcon } from "@/components/StarIcon";
 import { toColumns, COLUMN_WIDTH } from "@/lib/masonry";
 import { DownloadForm } from "@/components/DownloadForm";
@@ -16,12 +18,20 @@ export interface AdminPhoto {
   width: number | null;
   height: number | null;
   starredBy: string[];
+  folders: string[];
   comments: number;
   unread: number;
 }
 
 /** Same free-form column layout as the client gallery, with admin details on each photo. */
-export function AdminPhotoGrid({ photos, slug }: { photos: AdminPhoto[]; slug: string }) {
+export function AdminPhotoGrid({ photos, slug, galleryId, folders, activeFolderId }: {
+  photos: AdminPhoto[]; slug: string; galleryId: string;
+  folders: { id: string; name: string }[]; activeFolderId: string | null;
+}) {
+  const router = useRouter();
+  const [folderMenu, setFolderMenu] = useState(false);
+  const [busy, startBusy] = useTransition();
+  const [note, setNote] = useState<string | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const [cols, setCols] = useState(4);
   const [ratios, setRatios] = useState<Record<string, number>>({});
@@ -56,6 +66,27 @@ export function AdminPhotoGrid({ photos, slug }: { photos: AdminPhoto[]; slug: s
 
   const ratioOf = (p: AdminPhoto) => ratios[p.id] ?? (p.width && p.height ? p.width / p.height : 1.5);
 
+  // Close the folder menu when clicking elsewhere.
+  useEffect(() => {
+    if (!folderMenu) return;
+    const close = (e: MouseEvent) => { if (!(e.target as HTMLElement).closest(".folder-add")) setFolderMenu(false); };
+    document.addEventListener("click", close);
+    return () => document.removeEventListener("click", close);
+  }, [folderMenu]);
+
+  /** Run a folder action, show the result, refresh the page data. */
+  const folderAct = (fn: () => Promise<{ error?: string }>, ok: string, clear = false) => {
+    setFolderMenu(false);
+    startBusy(async () => {
+      const r = await fn();
+      if (r.error) { alert(r.error); return; }
+      setNote(ok);
+      if (clear) setSelected(new Set());
+      router.refresh();
+      setTimeout(() => setNote(null), 3000);
+    });
+  };
+
   const columns = useMemo(
     () => toColumns(photos, cols, ratioOf),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -77,9 +108,29 @@ export function AdminPhotoGrid({ photos, slug }: { photos: AdminPhoto[]; slug: s
           <button type="button" onClick={() => setSelected(new Set(live.map((p) => p.id)))}>Select all</button>
           <button type="button" onClick={() => setSelected(new Set(live.filter((p) => p.starredBy.length).map((p) => p.id)))}>Select starred</button>
           <button type="button" onClick={() => setSelected(new Set())} disabled={selected.size === 0}>Clear</button>
+          {selected.size > 0 && (
+            <div className="more-menu folder-add">
+              <button type="button" disabled={busy} aria-expanded={folderMenu} onClick={() => setFolderMenu((o) => !o)}>📁 Add to folder ▾</button>
+              {folderMenu && (
+                <div className="menu" role="menu">
+                  {folders.filter((f) => f.id !== activeFolderId).map((f) => (
+                    <button key={f.id} type="button" role="menuitem" onClick={() => folderAct(() => addToFolderAction(f.id, [...selected]), `Added ${selected.size} to "${f.name}"`)}>{f.name}</button>
+                  ))}
+                  <button type="button" role="menuitem" onClick={() => {
+                    const name = prompt("New folder name");
+                    if (name?.trim()) folderAct(() => createFolderAction(galleryId, name, [...selected]), `Created "${name.trim()}" with ${selected.size} photo${selected.size === 1 ? "" : "s"}`);
+                  }}>+ New folder…</button>
+                </div>
+              )}
+            </div>
+          )}
+          {selected.size > 0 && activeFolderId && (
+            <button type="button" disabled={busy} onClick={() => folderAct(() => removeFromFolderAction(activeFolderId, [...selected]), `Removed ${selected.size} from this folder`, true)}>Remove from folder</button>
+          )}
           <span className="spacer" />
           <DownloadForm slug={slug} itemIds={[...selected]} />
         </div>
+        {note && <p className="ok" role="status">{note}</p>}
         <p className="muted hint">Click or Space to select · Shift-click or Shift + arrows for a range · Enter or double-click to open · Esc to clear</p>
       </div>
     )}
