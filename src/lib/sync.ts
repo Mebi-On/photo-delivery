@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, or, ne } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, or, ne } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { listFolderRecursive, listSubfolders } from "./drive";
 import { planItems, reconcile } from "./sync-plan";
@@ -32,6 +32,10 @@ export async function syncCollection(collectionId: string): Promise<{ added: num
       }
       await tx.update(schema.collections).set({ lastSyncedAt: new Date(), syncError: null }).where(eq(schema.collections.id, collectionId));
     });
+
+    // Previews that failed before get another try (e.g. RAW files, now that embedded previews are read).
+    await db.update(schema.mediaItems).set({ thumbFor: null, thumbError: null })
+      .where(and(eq(schema.mediaItems.collectionId, collectionId), isNotNull(schema.mediaItems.thumbError)));
 
     // Thumbnails for anything new or changed since they were last made.
     const stale = await db.select({ id: schema.mediaItems.id }).from(schema.mediaItems).where(and(

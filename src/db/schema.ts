@@ -24,6 +24,8 @@ export const collections = pgTable("collections", {
   allowedFormats: text("allowed_formats").array().notNull().default([...ALL_FORMATS]),
   starsEnabled: boolean("stars_enabled").notNull().default(true),
   commentsEnabled: boolean("comments_enabled").notNull().default(true),
+  /** What clients see first: auto (follow device), light or dark. They can still switch. */
+  theme: text("theme").notNull().default("auto"),
   // portfolio album settings
   sortOrder: integer("sort_order").notNull().default(0),
   coverItemId: text("cover_item_id"),

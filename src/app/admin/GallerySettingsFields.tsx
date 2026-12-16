@@ -16,6 +16,15 @@ export function GallerySettingsFields({ g }: { g?: Collection }) {
         {g?.passwordHash && <> <label><input type="checkbox" name="removePassword" /> Remove password</label></>}
       </p>
       <p><label>Expires on <input type="date" name="expiresAt" defaultValue={g?.expiresAt ? g.expiresAt.toISOString().slice(0, 10) : ""} /></label> (optional)</p>
+      <p>
+        <label>Client theme{" "}
+          <select name="theme" defaultValue={g?.theme ?? "auto"}>
+            <option value="auto">Auto (follow the visitor&apos;s device)</option>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+          </select>
+        </label>
+      </p>
       <fieldset>
         <legend>Features</legend>
         <label><input type="checkbox" name="downloadsEnabled" defaultChecked={g?.downloadsEnabled ?? true} /> Downloads</label>{" "}

@@ -9,6 +9,8 @@ import { StarIcon } from "@/components/StarIcon";
 import { toColumns, COLUMN_WIDTH } from "@/lib/masonry";
 import { useGridKeys } from "@/lib/use-grid-keys";
 import { useTouchMode } from "@/lib/use-touch";
+import { Lbl } from "@/components/Lbl";
+import { NoPreview } from "@/components/NoPreview";
 
 interface Props {
   slug: string;
@@ -43,6 +45,7 @@ export function GalleryClient({ slug, items: initial, canStar, showStars, showCo
   const [selectMode, setSelectMode] = useState(false); // touch: taps select instead of open
   const [menuOpen, setMenuOpen] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const press = useRef<{ timer: ReturnType<typeof setTimeout> | null; x: number; y: number; fired: boolean }>({ timer: null, x: 0, y: 0, fired: false });
   useEffect(() => setReady(true), []);
 
@@ -60,6 +63,13 @@ export function GalleryClient({ slug, items: initial, canStar, showStars, showCo
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+
+  useEffect(() => {
+    if (!shortcutsOpen) return;
+    const close = (e: MouseEvent) => { if (!(e.target as HTMLElement).closest(".shortcuts")) setShortcutsOpen(false); };
+    document.addEventListener("click", close);
+    return () => document.removeEventListener("click", close);
+  }, [shortcutsOpen]);
 
   // Close the ⋯ menu when tapping elsewhere.
   useEffect(() => {
@@ -201,10 +211,10 @@ export function GalleryClient({ slug, items: initial, canStar, showStars, showCo
         )
         : <input type="hidden" name="size" value="full" />}
       <button className="primary" disabled={selected.size === 0 || overLimit}>
-        {selected.size <= 1 ? "Download" : `Download ${selected.size} as ZIP`}
+        {compact ? (selected.size <= 1 ? "Download" : `Download ${selected.size} as ZIP`) : <Lbl long={selected.size <= 1 ? "Download" : `Download ${selected.size} (ZIP)`} short={`⬇ ${selected.size}`} />}
       </button>
-      {hasVideo && isConverted && <p className="muted">Videos are always downloaded in their original format.</p>}
-      {overLimit && <p className="error">Converting works for up to {convertLimit} photos at a time. Choose &quot;Original&quot; or select fewer.</p>}
+      {compact && hasVideo && isConverted && <p className="muted">Videos are always downloaded in their original format.</p>}
+      {compact && overLimit && <p className="error">Converting works for up to {convertLimit} photos at a time. Choose &quot;Original&quot; or select fewer.</p>}
     </form>
   );
 
@@ -223,32 +233,57 @@ export function GalleryClient({ slug, items: initial, canStar, showStars, showCo
         </nav>
       )}
 
-      {/* Desktop / wide screens */}
+      {/* Tablet & laptop: one row, fixed height; contents switch when photos are selected */}
       <div className="toolbar desk">
-        <div className="row">
-          <span className="count-pill">{selected.size} selected</span>
-          {touch && <button type="button" onClick={() => (selectMode ? finishSelecting() : setSelectMode(true))}>{selectMode ? "Done" : "Select"}</button>}
-          <button type="button" onClick={() => selectMany(visible.map((i) => i.id))}>Select all</button>
-          {showStars && canStar && <button type="button" onClick={() => selectMany(items.filter((i) => i.starredByMe).map((i) => i.id))} disabled={myStars === 0}>Select starred ({myStars})</button>}
-          <button type="button" onClick={() => setSelected(new Set())} disabled={selected.size === 0}>Clear</button>
-          {showStars && canStar && selected.size > 0 && (
-            <>
-              <button type="button" onClick={() => applyStars([...selected], true)}>★ Star selected</button>
-              <button type="button" onClick={() => applyStars([...selected], false)}>Unstar selected</button>
-            </>
-          )}
-          {showStars && canStar && (
-            <label className="row" style={{ gap: 6 }}><input type="checkbox" checked={onlyStarred} onChange={(e) => setOnlyStarred(e.target.checked)} /> Only starred</label>
-          )}
-          <span className="spacer" />
-          {downloadForm(false)}
-        </div>
-        <p className="muted hint">
-          {touch
-            ? "Tap to open · Long-press or Select to choose photos"
-            : `Click or Space to select · Shift-click or Shift + arrows for a range${showStars && canStar ? " · S to star" : ""} · Enter or double-click to open · Esc to clear`}
-        </p>
-        {!overLimit && convertLimit === null && selected.size > 100 && isConverted && <p className="muted">Large converted downloads are prepared in the background; you will get a link when ready.</p>}
+        {selected.size === 0 ? (
+          <div className="bar">
+            <span className="count-pill">{visible.length} photos</span>
+            {touch && <button type="button" onClick={() => setSelectMode(true)}>Select</button>}
+            <button type="button" onClick={() => { if (touch) setSelectMode(true); selectMany(visible.map((i) => i.id)); }}><Lbl long="Select all" short="All" /></button>
+            {showStars && canStar && (
+              <button type="button" disabled={myStars === 0} onClick={() => { if (touch) setSelectMode(true); selectMany(items.filter((i) => i.starredByMe).map((i) => i.id)); }}>
+                <Lbl long={`Select starred (${myStars})`} short={`★ ${myStars}`} />
+              </button>
+            )}
+            {showStars && canStar && (
+              <label className="toggle"><input type="checkbox" checked={onlyStarred} onChange={(e) => setOnlyStarred(e.target.checked)} /> <Lbl long="Only starred" short="Only ★" /></label>
+            )}
+            <span className="spacer" />
+            {!touch && (
+              <div className="more-menu shortcuts">
+                <button type="button" className="ghost" aria-expanded={shortcutsOpen} onClick={() => setShortcutsOpen((o) => !o)}>⌨ Shortcuts</button>
+                {shortcutsOpen && (
+                  <div className="menu shortcut-list" onClick={() => setShortcutsOpen(false)}>
+                    <div><kbd>Click</kbd> / <kbd>Space</kbd> select</div>
+                    <div><kbd>Shift</kbd>+click / <kbd>Shift</kbd>+arrows range</div>
+                    <div><kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> move</div>
+                    {showStars && canStar && <div><kbd>S</kbd> star</div>}
+                    <div><kbd>Enter</kbd> / double-click open</div>
+                    <div><kbd>⌘/Ctrl</kbd>+<kbd>A</kbd> select all · <kbd>Esc</kbd> clear</div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="bar selecting">
+            <span className="count-pill accent">{selected.size} selected</span>
+            {showStars && canStar && <button type="button" onClick={() => applyStars([...selected], true)}><Lbl long="★ Star" short="★" /></button>}
+            {showStars && canStar && <button type="button" onClick={() => applyStars([...selected], false)}><Lbl long="☆ Unstar" short="☆" /></button>}
+            <button type="button" onClick={() => setSelected(new Set())}><Lbl long="✕ Clear" short="✕" /></button>
+            {touch && <button type="button" onClick={finishSelecting}>Done</button>}
+            <span className="spacer" />
+            {downloadForm(false)}
+          </div>
+        )}
+        {(overLimit || (hasVideo && isConverted) || (!overLimit && convertLimit === null && selected.size > 100 && isConverted)) && (
+          <p className={`toolbar-note${overLimit ? " error" : ""}`}>
+            {overLimit
+              ? `Converting works for up to ${convertLimit} photos at a time. Choose "Original" or select fewer.`
+              : hasVideo && isConverted ? "Videos are always downloaded in their original format."
+              : "Large converted downloads are prepared in the background; you'll get a link when ready."}
+          </p>
+        )}
       </div>
 
       {/* Phones / narrow screens: one compact bar */}
@@ -322,7 +357,7 @@ export function GalleryClient({ slug, items: initial, canStar, showStars, showCo
                 >
                   <div className="jbox" style={{ aspectRatio: String(r) }}>
                     {broken.has(item.id)
-                      ? <div className="placeholder">{item.kind === "VIDEO" ? "Video" : "No preview"}<br />{item.fileName}</div>
+                      ? <NoPreview fileName={item.fileName} kind={item.kind} note="No preview" />
                       : (
                         <img
                           src={`/api/media/${item.id}/thumb`} alt={item.fileName} loading="lazy" decoding="async" draggable={false}

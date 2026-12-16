@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { logout } from "./login/actions";
+import { ThemeToggle } from "@/components/ThemeToggle";
 
 export function AdminBar() {
   const [open, setOpen] = useState(false);
@@ -16,6 +17,7 @@ export function AdminBar() {
         <Link href="/admin/portfolio">Portfolio</Link>
         <span className="spacer" />
         <a href="/portfolio" target="_blank">View portfolio ↗</a>
+        <ThemeToggle className="on-dark" />
         <form action={logout}><button>Log out</button></form>
       </nav>
     </div>

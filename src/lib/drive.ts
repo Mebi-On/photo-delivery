@@ -162,3 +162,17 @@ export async function driveThumbnail(fileId: string, size: number): Promise<Buff
   const buf = Buffer.from(await r.arrayBuffer());
   return buf.length > 500 ? buf : null;
 }
+
+/** Read part of a file (HTTP Range), e.g. to pull a RAW file's embedded preview without the whole file. */
+export async function readFileRange(fileId: string, start: number, length: number): Promise<Buffer> {
+  const s = await streamFile(fileId, `bytes=${start}-${start + length - 1}`);
+  const chunks: Buffer[] = [];
+  let got = 0;
+  for await (const c of s.body) {
+    chunks.push(c as Buffer);
+    got += (c as Buffer).length;
+    if (s.status === 200 && got >= start + length) { s.body.destroy(); break; } // server ignored Range: stop early
+  }
+  const buf = Buffer.concat(chunks);
+  return s.status === 206 ? buf.subarray(0, length) : buf.subarray(start, start + length);
+}
