@@ -1,5 +1,5 @@
 import {
-  customType, pgTable, pgEnum, text, boolean, timestamp, integer, bigint, primaryKey, uniqueIndex, index,
+  customType, pgTable, real, pgEnum, text, boolean, timestamp, integer, bigint, primaryKey, uniqueIndex, index,
 } from "drizzle-orm/pg-core";
 import { createId } from "../lib/ids";
 
@@ -55,6 +55,8 @@ export const mediaItems = pgTable("media_items", {
   previewKey: text("preview_key"),
   thumbFor: text("thumb_for"),
   thumbError: text("thumb_error"),
+  /** modifiedTime this photo was last scanned for faces (null = not scanned). */
+  facesScannedFor: text("faces_scanned_for"),
   removedAt: timestamp("removed_at", { withTimezone: true }),
   createdAt: now("created_at"),
 }, (t) => [
@@ -68,6 +70,8 @@ export const visitors = pgTable("visitors", {
   // Clients are anonymous (one row per browser); name is asked for on their first comment.
   email: text("email"),
   name: text("name"),
+  /** The share link they first arrived through, shown in admin as "via <folder> link". */
+  viaFolderId: text("via_folder_id"),
   createdAt: now("created_at"),
   lastSeenAt: now("last_seen_at"),
 }, (t) => [uniqueIndex("visitors_email").on(t.collectionId, t.email)]);
@@ -133,6 +137,11 @@ export const folders = pgTable("folders", {
   collectionId: text("collection_id").notNull().references(() => collections.id, { onDelete: "cascade" }),
   name: text("name").notNull(),
   visibleToClient: boolean("visible_to_client").notNull().default(false),
+  /** manual | person | oneoffs */
+  kind: text("kind").notNull().default("manual"),
+  /** Random token for the share link /f/<token>; null = link off. */
+  shareToken: text("share_token").unique(),
+  sharePasswordHash: text("share_password_hash"),
   createdAt: now("created_at"),
 }, (t) => [uniqueIndex("folders_name").on(t.collectionId, t.name)]);
 
@@ -141,6 +150,34 @@ export const folderItems = pgTable("folder_items", {
   itemId: text("item_id").notNull().references(() => mediaItems.id, { onDelete: "cascade" }),
   addedAt: now("added_at"),
 }, (t) => [primaryKey({ columns: [t.folderId, t.itemId] }), index("folder_items_item").on(t.itemId)]);
+
+/**
+ * People found by "Group by person". A person is a cluster of faces; once named
+ * and turned into a folder, it stays linked to that folder.
+ */
+export const people = pgTable("people", {
+  id: id(),
+  collectionId: text("collection_id").notNull().references(() => collections.id, { onDelete: "cascade" }),
+  name: text("name"),
+  skipped: boolean("skipped").notNull().default(false),
+  folderId: text("folder_id").references(() => folders.id, { onDelete: "set null" }),
+  createdAt: now("created_at"),
+});
+
+/** One detected face: where it is in the photo, and its fingerprint (128 numbers). Never shown to clients. */
+export const faces = pgTable("faces", {
+  id: id(),
+  collectionId: text("collection_id").notNull().references(() => collections.id, { onDelete: "cascade" }),
+  itemId: text("item_id").notNull().references(() => mediaItems.id, { onDelete: "cascade" }),
+  personId: text("person_id").references(() => people.id, { onDelete: "set null" }),
+  /** Position as fractions of the preview (0–1). */
+  x: real("x").notNull(), y: real("y").notNull(), w: real("w").notNull(), h: real("h").notNull(),
+  score: real("score").notNull(),
+  descriptor: real("descriptor").array().notNull(),
+  /** Set when you moved this face out of a person by hand, so regrouping leaves it alone. */
+  pinned: boolean("pinned").notNull().default(false),
+  createdAt: now("created_at"),
+}, (t) => [index("faces_collection").on(t.collectionId), index("faces_item").on(t.itemId), index("faces_person").on(t.personId)]);
 
 const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => "bytea" });
 
@@ -164,3 +201,5 @@ export type Visitor = typeof visitors.$inferSelect;
 export type Comment = typeof comments.$inferSelect;
 export type DownloadJob = typeof downloadJobs.$inferSelect;
 export type Folder = typeof folders.$inferSelect;
+export type Person = typeof people.$inferSelect;
+export type Face = typeof faces.$inferSelect;

@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { db, schema } from "@/db";
-import { getGalleryContext } from "@/lib/access";
+import { ensureVisitor, getGalleryContext, inScope, keyBase } from "@/lib/access";
 import { planDownload, validateChoice, zipFileName, singleFileName } from "@/lib/download-plan";
 import { loadItemsForDownload } from "@/lib/load-items";
 import { buildZip } from "@/lib/zip";
@@ -27,7 +27,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
   if (!gallery.downloadsEnabled && !ctx.admin) return new Response("Downloads are turned off for this gallery", { status: 403 });
 
   const form = await req.formData();
-  const itemIds = form.getAll("itemIds").map(String).flatMap((v) => v.split(",")).filter(Boolean);
+  const itemIds = form.getAll("itemIds").map(String).flatMap((v) => v.split(",")).filter(Boolean).filter((id) => inScope(ctx, id));
   const choice = validateChoice(String(form.get("format") ?? ""), String(form.get("size") ?? "full"), ctx.admin ? ["original", "original_raw", "jpeg", "png", "webp"] : gallery.allowedFormats);
   if (!choice) return new Response("That format is not available", { status: 400 });
 
@@ -49,13 +49,15 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
   });
 
   if (plan.mode === "job") {
+    // The job page is only shown to the browser that started it, so make sure it has a visitor.
+    const visitor = ctx.admin && !ctx.visitor ? null : await ensureVisitor(gallery.id, ctx.visitor, ctx.scope?.folderId ?? null);
     const [job] = await db.insert(schema.downloadJobs).values({
-      collectionId: gallery.id, visitorId: ctx.visitor?.id ?? null, itemIds: items.map((i) => i.id),
+      collectionId: gallery.id, visitorId: visitor?.id ?? null, itemIds: items.map((i) => i.id),
       format: choice.format, size: choice.size, total: plan.entries.length,
     }).returning();
     await enqueueZip(job.id);
     await log("job");
-    redirect(`/g/${slug}/downloads/${job.id}`);
+    redirect(`${keyBase(slug)}/downloads/${job.id}`);
   }
 
   if (plan.mode === "single") {
@@ -81,7 +83,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
   req.signal.addEventListener("abort", () => archive.abort());
   return new Response(toWeb(archive), { headers: {
     "Content-Type": "application/zip",
-    "Content-Disposition": attachment(zipFileName(gallery.name)),
+    "Content-Disposition": attachment(zipFileName(ctx.scope ? `${gallery.name} - ${ctx.scope.folderName}` : gallery.name)),
     "Cache-Control": "no-store",
   } });
 }

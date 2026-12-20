@@ -2,7 +2,7 @@ import Link from "next/link";
 import { GalleryTheme } from "@/components/GalleryTheme";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { notFound, redirect } from "next/navigation";
-import { adminVisitor, getGalleryContext } from "@/lib/access";
+import { adminVisitor, getGalleryContext, inScope, keyBase } from "@/lib/access";
 import { loadComments, loadGalleryItems } from "@/lib/gallery-data";
 import { FORMAT_LABELS, FORMATS } from "@/lib/download-plan";
 import { MediaView } from "@/components/MediaView";
@@ -19,18 +19,19 @@ export default async function ViewerPage({ params }: { params: Promise<{ slug: s
   const { slug, itemId } = await params;
   const ctx = await getGalleryContext(slug);
   if (ctx.state === "not_found" || !ctx.gallery) notFound();
-  if (ctx.state !== "ok") redirect(`/g/${slug}`);
+  const base = keyBase(slug);
+  if (ctx.state !== "ok") redirect(base);
   const g = ctx.gallery;
 
   const starrer = ctx.visitor ?? (ctx.admin ? await adminVisitor(g.id, false) : null);
-  const items = await loadGalleryItems(g.id, starrer?.id ?? null);
+  const items = (await loadGalleryItems(g.id, starrer?.id ?? null)).filter((i) => inScope(ctx, i.id));
   const idx = items.findIndex((i) => i.id === itemId);
   if (idx === -1) notFound();
   const item = items[idx];
-  const prev = idx > 0 ? `/g/${slug}/i/${items[idx - 1].id}` : undefined;
-  const next = idx < items.length - 1 ? `/g/${slug}/i/${items[idx + 1].id}` : undefined;
+  const prev = idx > 0 ? `${base}/i/${items[idx - 1].id}` : undefined;
+  const next = idx < items.length - 1 ? `${base}/i/${items[idx + 1].id}` : undefined;
   const comments = g.commentsEnabled || ctx.admin ? await loadComments(item.id) : [];
-  const folderTags = ctx.admin ? (await listFolders(g.id)).map((f) => ({ id: f.id, name: f.name, has: f.itemIds.includes(item.id) })) : null;
+  const folderTags = ctx.admin && !ctx.scope ? (await listFolders(g.id)).map((f) => ({ id: f.id, name: f.name, has: f.itemIds.includes(item.id) })) : null;
   const formats = (ctx.admin ? [...FORMATS] : FORMATS.filter((f) => g.allowedFormats.includes(f)))
     .filter((f) => item.kind !== "VIDEO" || f === "original")
     .filter((f) => f !== "original_raw" || item.hasRaw || item.kind === "RAW");
@@ -38,9 +39,9 @@ export default async function ViewerPage({ params }: { params: Promise<{ slug: s
   return (
     <main>
       <GalleryTheme theme={g.theme} />
-      <KeyNav prev={prev} next={next} back={`/g/${slug}`} />
+      <KeyNav prev={prev} next={next} back={base} />
       <div className="row">
-        <Link href={`/g/${slug}`} className="btn">← Back to gallery</Link>
+        <Link href={base} className="btn">← Back to {ctx.scope ? "photos" : "gallery"}</Link>
         <span className="spacer" />
         {prev ? <Link href={prev} className="btn">‹ Previous</Link> : <button disabled>‹ Previous</button>}
         <span className="muted">{idx + 1} / {items.length}</span>
@@ -65,7 +66,7 @@ export default async function ViewerPage({ params }: { params: Promise<{ slug: s
           </details>
 
           {(g.downloadsEnabled || ctx.admin) && formats.length > 0 && (
-            <form method="post" action={`/api/g/${slug}/download`} className="form">
+            <form method="post" action={`/api/g/${encodeURIComponent(slug)}/download`} className="form">
               <input type="hidden" name="itemIds" value={item.id} />
               <p><label>Format <select name="format">{formats.map((f) => <option key={f} value={f}>{FORMAT_LABELS[f]}</option>)}</select></label></p>
               {item.kind !== "VIDEO" && (

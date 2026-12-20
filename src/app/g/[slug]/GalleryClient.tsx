@@ -122,7 +122,7 @@ export function GalleryClient({ slug, items: initial, canStar, showStars, showCo
     setLastClicked(id);
     keysClicked(id);
   };
-  const open = (id: string) => router.push(`/g/${slug}/i/${id}`);
+  const open = (id: string) => router.push(`${slug.startsWith("~") ? `/f/${slug.slice(1)}` : `/g/${slug}`}/i/${id}`);
   const toggleOne = (id: string) => setSelected((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
 
   /** Touch: tap opens (or selects in selection mode); long-press starts selection mode. */
@@ -197,7 +197,7 @@ export function GalleryClient({ slug, items: initial, canStar, showStars, showCo
   });
 
   const downloadForm = (compact: boolean) => downloadsEnabled && formats.length > 0 && (
-    <form method="post" action={`/api/g/${slug}/download`} className={compact ? "download-sheet" : "row"}>
+    <form method="post" action={`/api/g/${encodeURIComponent(slug)}/download`} className={compact ? "download-sheet" : "row"}>
       {[...selected].map((id) => <input key={id} type="hidden" name="itemIds" value={id} />)}
       <select name="format" value={format} onChange={(e) => setFormat(e.target.value)} aria-label="Format">
         {formats.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}

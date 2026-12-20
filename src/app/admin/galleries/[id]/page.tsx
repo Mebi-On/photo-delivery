@@ -6,6 +6,8 @@ import { Thumb } from "@/components/Thumb";
 import { AdminBar } from "../../AdminBar";
 import { AdminPhotoGrid } from "./AdminPhotoGrid";
 import { FolderChip } from "./FolderChip";
+import { PeoplePanel } from "./PeoplePanel";
+import { listPeople, scanStats } from "@/lib/people";
 import { DownloadForm } from "@/components/DownloadForm";
 import { ActionForm } from "../../AdminForms";
 import { GallerySettingsFields } from "../../GallerySettingsFields";
@@ -13,10 +15,10 @@ import { adminDeleteComment, adminReply, deleteGallery, markAllRead, resyncColle
 
 export const dynamic = "force-dynamic";
 
-const TABS = ["photos", "comments", "stars", "downloads", "visitors", "settings"] as const;
+const TABS = ["photos", "people", "comments", "stars", "downloads", "visitors", "settings"] as const;
 type Tab = (typeof TABS)[number];
 
-export default async function GalleryAdmin({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; filter?: string }> }) {
+export default async function GalleryAdmin({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; filter?: string; scan?: string }> }) {
   await requireAdmin();
   const { id } = await params;
   const sp = await searchParams;
@@ -24,11 +26,13 @@ export default async function GalleryAdmin({ params, searchParams }: { params: P
   const data = await galleryAdminData(id);
   if (!data || data.gallery.type !== "GALLERY") notFound();
   const { gallery: g, itemById, comments, visitors, starsByVisitor, downloads, stats, photos, folders } = data;
+  const faceStats = await scanStats(g.id);
+  const people = tab === "people" ? await listPeople(g.id) : [];
   const unread = comments.filter((c) => !c.readByAdmin).length;
   const starredPhotos = photos.filter((p) => p.starredBy.length > 0 && !p.removed).length;
   const allStarredIds = photos.filter((p) => p.starredBy.length > 0 && !p.removed).map((p) => p.id);
   const labels: Record<Tab, string> = {
-    photos: `Photos (${stats.live})`, comments: `Comments${unread ? ` (${unread} new)` : ` (${comments.length})`}`,
+    photos: `Photos (${stats.live})`, people: "People", comments: `Comments${unread ? ` (${unread} new)` : ` (${comments.length})`}`,
     stars: `Stars (${starredPhotos})`, downloads: `Downloads (${downloads.length})`, visitors: `Visitors (${visitors.length})`, settings: "Settings",
   };
 
@@ -57,6 +61,9 @@ export default async function GalleryAdmin({ params, searchParams }: { params: P
           {" · "}last synced {g.lastSyncedAt ? g.lastSyncedAt.toLocaleString() : "never"}
         </p>
         {g.syncError && <p className="notice"><strong>Sync error:</strong> {g.syncError}</p>}
+        {faceStats.scanned > 0 && faceStats.pending > 0 && tab !== "people" && (
+          <p className="notice">{faceStats.pending} new {faceStats.pending === 1 ? "photo hasn't" : "photos haven't"} been scanned for faces · <Link href="?tab=people&scan=1">Scan now</Link></p>
+        )}
         {stats.pendingThumbs > 0 && <p className="muted">{stats.pendingThumbs} previews still being prepared…</p>}
 
         <nav className="tabs">
@@ -75,6 +82,11 @@ export default async function GalleryAdmin({ params, searchParams }: { params: P
             <AdminPhotoGrid photos={shownPhotos} slug={g.slug} galleryId={g.id}
               folders={folders.map((f) => ({ id: f.id, name: f.name }))} activeFolderId={activeFolder?.id ?? null} />
           </>
+        )}
+
+        {tab === "people" && (
+          <PeoplePanel galleryId={g.id} people={people} stats={faceStats} autoScan={sp.scan === "1"}
+            folders={folders.map((f) => ({ id: f.id, name: f.name, kind: f.kind, shareToken: f.shareToken, sharePassword: f.sharePassword, itemIds: f.itemIds }))} />
         )}
 
         {tab === "comments" && (

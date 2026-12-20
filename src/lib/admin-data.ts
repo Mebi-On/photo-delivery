@@ -19,9 +19,13 @@ export async function galleryAdminData(id: string) {
 
   const visitorRows = await db.select({
     id: schema.visitors.id, name: schema.visitors.name, email: schema.visitors.email, createdAt: schema.visitors.createdAt, lastSeenAt: schema.visitors.lastSeenAt,
+    via: schema.folders.name,
     stars: sql<number>`(select count(*)::int from stars s join media_items m on m.id = s.item_id where s.visitor_id = visitors.id and m.removed_at is null)`,
-  }).from(schema.visitors).where(eq(schema.visitors.collectionId, id)).orderBy(desc(schema.visitors.lastSeenAt));
+  }).from(schema.visitors).leftJoin(schema.folders, eq(schema.visitors.viaFolderId, schema.folders.id))
+    .where(eq(schema.visitors.collectionId, id)).orderBy(desc(schema.visitors.lastSeenAt));
   const labels = visitorLabels(visitorRows);
+  // People who came through a folder's share link: "Guest 3 · via Ada link".
+  for (const v of visitorRows) if (v.via) labels.set(v.id, `${labels.get(v.id)} · via ${v.via} link`);
   const visitors = visitorRows.map((v) => ({ ...v, label: labels.get(v.id)! }));
   const commentsLabelled = comments.map((c) => ({ ...c, authorName: c.visitorId ? labels.get(c.visitorId) ?? "Guest" : null }));
 

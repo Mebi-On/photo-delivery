@@ -4,7 +4,7 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { notFound } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { adminVisitor, getGalleryContext } from "@/lib/access";
+import { adminVisitor, getGalleryContext, inScope } from "@/lib/access";
 import { loadGalleryItems } from "@/lib/gallery-data";
 import { syncIfStale } from "@/lib/sync";
 import { submitPassword } from "./actions";
@@ -28,7 +28,7 @@ export default async function GalleryPage({ params, searchParams }: { params: Pr
     return (<main><GalleryTheme theme={g.theme} /><div className="card-box"><h1>{g.name}</h1><p>This gallery has expired. Please contact the photographer if you still need access.</p></div></main>);
   }
   if (ctx.state === "needs_password") {
-    return (<main><GalleryTheme theme={g.theme} /><div className="card-box"><h1>{g.name}</h1><PasswordForm action={submitPassword.bind(null, slug)} /></div></main>);
+    return (<main><GalleryTheme theme={g.theme} /><div className="card-box"><h1>{g.name}</h1><PasswordForm action={submitPassword.bind(null, slug)} what={ctx.scope ? "These photos are" : "This gallery is"} /></div></main>);
   }
 
 
@@ -37,18 +37,20 @@ export default async function GalleryPage({ params, searchParams }: { params: Pr
     await db.update(schema.visitors).set({ lastSeenAt: new Date() }).where(eq(schema.visitors.id, ctx.visitor.id));
   }
   const starrer = ctx.visitor ?? (ctx.admin ? await adminVisitor(g.id, false) : null);
-  const items = await loadGalleryItems(g.id, starrer?.id ?? null);
+  const items = (await loadGalleryItems(g.id, starrer?.id ?? null)).filter((i) => inScope(ctx, i.id));
+  const title = ctx.scope ? ctx.scope.folderName : g.name;
   const formats = (ctx.admin ? [...FORMATS] : FORMATS.filter((f) => g.allowedFormats.includes(f))).map((f) => ({ value: f, label: FORMAT_LABELS[f] }));
 
   return (
     <main>
       <GalleryTheme theme={g.theme} />
       {ctx.admin && !ctx.visitor && (
-        <p className="banner">Admin preview: this is what clients see. Your stars are saved as &quot;Photographer&quot;. <Link href={`/admin/galleries/${g.id}`}>Back to managing this gallery</Link></p>
+        <p className="banner">Admin preview: this is what {ctx.scope ? "people with this folder link" : "clients"} see. Your stars are saved as &quot;Photographer&quot;. <Link href={`/admin/galleries/${g.id}`}>Back to managing this gallery</Link></p>
       )}
       <header className="page-head">
         <div>
-          <h1>{g.name}</h1>
+          <h1>{title}</h1>
+          {ctx.scope && <p className="muted">{g.name}</p>}
           <p className="muted">
             {items.length} {items.length === 1 ? "item" : "items"}
             {g.expiresAt && <> · Available until {g.expiresAt.toLocaleDateString()}</>}
@@ -66,8 +68,8 @@ export default async function GalleryPage({ params, searchParams }: { params: Pr
         downloadsEnabled={g.downloadsEnabled || ctx.admin}
         formats={formats}
         convertLimit={workerEnabled() ? null : convertLimit()}
-        folders={(await listFolders(g.id, { clientVisibleOnly: true })).map(({ id, name, itemIds }) => ({ id, name, itemIds }))}
-        initialFolder={f ?? null}
+        folders={ctx.scope ? [] : (await listFolders(g.id, { clientVisibleOnly: true })).map(({ id, name, itemIds }) => ({ id, name, itemIds }))}
+        initialFolder={ctx.scope ? null : f ?? null}
       />
     </main>
   );
