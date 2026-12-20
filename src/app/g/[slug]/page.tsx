@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { GalleryTheme } from "@/components/GalleryTheme";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { notFound } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -23,10 +25,10 @@ export default async function GalleryPage({ params, searchParams }: { params: Pr
   if (ctx.state === "not_found" || !g) notFound();
 
   if (ctx.state === "expired") {
-    return (<main><div className="card-box"><h1>{g.name}</h1><p>This gallery has expired. Please contact the photographer if you still need access.</p></div></main>);
+    return (<main><GalleryTheme theme={g.theme} /><div className="card-box"><h1>{g.name}</h1><p>This gallery has expired. Please contact the photographer if you still need access.</p></div></main>);
   }
   if (ctx.state === "needs_password") {
-    return (<main><div className="card-box"><h1>{g.name}</h1><PasswordForm action={submitPassword.bind(null, slug)} /></div></main>);
+    return (<main><GalleryTheme theme={g.theme} /><div className="card-box"><h1>{g.name}</h1><PasswordForm action={submitPassword.bind(null, slug)} /></div></main>);
   }
 
 
@@ -40,14 +42,20 @@ export default async function GalleryPage({ params, searchParams }: { params: Pr
 
   return (
     <main>
+      <GalleryTheme theme={g.theme} />
       {ctx.admin && !ctx.visitor && (
         <p className="banner">Admin preview: this is what clients see. Your stars are saved as &quot;Photographer&quot;. <Link href={`/admin/galleries/${g.id}`}>Back to managing this gallery</Link></p>
       )}
-      <h1>{g.name}</h1>
-      <p className="muted">
-        {items.length} {items.length === 1 ? "item" : "items"}
-        {g.expiresAt && <> · Available until {g.expiresAt.toLocaleDateString()}</>}
-      </p>
+      <header className="page-head">
+        <div>
+          <h1>{g.name}</h1>
+          <p className="muted">
+            {items.length} {items.length === 1 ? "item" : "items"}
+            {g.expiresAt && <> · Available until {g.expiresAt.toLocaleDateString()}</>}
+          </p>
+        </div>
+        <ThemeToggle />
+      </header>
       {items.length === 0 && <p>No photos yet{g.lastSyncedAt ? "" : " (the gallery is being prepared, refresh in a minute)"}.</p>}
       <GalleryClient
         slug={slug}

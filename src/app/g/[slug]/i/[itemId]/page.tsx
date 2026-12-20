@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { GalleryTheme } from "@/components/GalleryTheme";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { notFound, redirect } from "next/navigation";
 import { adminVisitor, getGalleryContext } from "@/lib/access";
 import { loadComments, loadGalleryItems } from "@/lib/gallery-data";
@@ -35,6 +37,7 @@ export default async function ViewerPage({ params }: { params: Promise<{ slug: s
 
   return (
     <main>
+      <GalleryTheme theme={g.theme} />
       <KeyNav prev={prev} next={next} back={`/g/${slug}`} />
       <div className="row">
         <Link href={`/g/${slug}`} className="btn">← Back to gallery</Link>
@@ -42,6 +45,7 @@ export default async function ViewerPage({ params }: { params: Promise<{ slug: s
         {prev ? <Link href={prev} className="btn">‹ Previous</Link> : <button disabled>‹ Previous</button>}
         <span className="muted">{idx + 1} / {items.length}</span>
         {next ? <Link href={next} className="btn">Next ›</Link> : <button disabled>Next ›</button>}
+        <ThemeToggle />
       </div>
       <h1 style={{ fontSize: 20 }}>{item.fileName}</h1>
       {item.section && <p className="muted">{item.section}</p>}

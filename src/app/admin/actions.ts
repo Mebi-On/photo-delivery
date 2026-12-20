@@ -22,6 +22,7 @@ function parseSettings(form: FormData) {
     starsEnabled: form.get("starsEnabled") === "on",
     commentsEnabled: form.get("commentsEnabled") === "on",
     allowedFormats: form.getAll("allowedFormats").map(String).filter((f) => (FORMATS as readonly string[]).includes(f)),
+    theme: ["light", "dark"].includes(String(form.get("theme"))) ? String(form.get("theme")) : "auto",
     // end of the chosen day
     expiresAt: expires ? new Date(`${expires}T23:59:59`) : null,
   };
