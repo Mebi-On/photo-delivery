@@ -7,3 +7,4 @@ service-account.json
 storage
 *.tsbuildinfo
 change-notes/
+public/face/
