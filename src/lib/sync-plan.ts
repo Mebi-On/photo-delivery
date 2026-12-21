@@ -10,6 +10,8 @@ export interface DriveFile {
   mimeType: string;
   size: number;
   modifiedTime: string;
+  /** Capture time from the photo's EXIF as Drive reports it ("2024:05:01 14:03:22"), if any. */
+  takenAt?: string | null;
   /** Folder path relative to the collection root, "" for root. e.g. "Ceremony/Family" */
   section: string;
 }
@@ -27,6 +29,7 @@ export interface PlannedItem {
   rawDriveFileId: string | null;
   rawFileName: string | null;
   rawSize: number | null;
+  takenAt: string | null;
 }
 
 const NON_RAW_PREFERENCE = ["jpg", "jpeg", "png", "webp", "tif", "tiff", "heic", "heif", "avif", "gif"];
@@ -40,7 +43,7 @@ function plain(f: DriveFile, kind: FileClass, itemKey: string): PlannedItem {
   return {
     itemKey, section: f.section, baseName: baseNameOf(f.name), kind,
     driveFileId: f.id, fileName: f.name, mimeType: f.mimeType, size: f.size, modifiedTime: f.modifiedTime,
-    rawDriveFileId: null, rawFileName: null, rawSize: null,
+    rawDriveFileId: null, rawFileName: null, rawSize: null, takenAt: f.takenAt ?? null,
   };
 }
 

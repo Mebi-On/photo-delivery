@@ -133,6 +133,28 @@ describe("group by person", () => {
     expect((await m.folders.listFolders(g)).find((x) => x.id === ada.folderId)!.itemIds).toContain(photo.a2);
   });
 
+  it("Rescan to use outfits keeps names and 'not this person' fixes", async () => {
+    const { db, schema } = m.db;
+    const { eq, isNull, and } = await import("drizzle-orm");
+    await db.update(schema.faces).set({ outfit: null }).where(eq(schema.faces.collectionId, g)); // as if scanned before outfits existed
+    expect((await m.people.scanStats(g)).oldScans).toBeGreaterThan(0);
+    const n = await m.people.markOldScansForRescan(g);
+    expect(n).toBeGreaterThan(0);
+    const before = await db.select().from(schema.faces).where(eq(schema.faces.itemId, photo.ab));
+    // Same faces again, now with outfits, boxes slightly shifted.
+    const outfit = new Array(24).fill(0).map((_, i) => (i === 5 ? 1 : 0));
+    for (const it of (await m.people.pendingScan(g)).map((r) => r.id)) {
+      const old = await db.select().from(schema.faces).where(eq(schema.faces.itemId, it));
+      await m.people.saveScan(g, it, old.map((f) => ({ x: f.x + 0.005, y: f.y, w: f.w, h: f.h, score: f.score, descriptor: f.descriptor, outfit })));
+    }
+    await m.people.regroup(g);
+    const after = await db.select().from(schema.faces).where(eq(schema.faces.itemId, photo.ab));
+    expect(after.map((f) => [f.personId, f.pinned]).sort()).toEqual(before.map((f) => [f.personId, f.pinned]).sort());
+    expect(await db.$count(schema.faces, and(eq(schema.faces.collectionId, g), isNull(schema.faces.outfit)))).toBe(0);
+    expect((await m.people.scanStats(g)).oldScans).toBe(0);
+    expect((await m.people.listPeople(g)).find((p) => p.name === "Ada O.")!.itemIds).toContain(photo.a2);
+  });
+
   it("merging two people merges their folders", async () => {
     const list = await m.people.listPeople(g);
     const ada = list.find((p) => p.name === "Ada O.")!;

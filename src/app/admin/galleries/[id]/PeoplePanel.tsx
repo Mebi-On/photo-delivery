@@ -7,14 +7,14 @@ import type { PersonView } from "@/lib/people";
 import { faceCropStyle, loadFaceModel, scanPhoto, type ScannedFace } from "@/lib/face-scan";
 import {
   createPeopleFoldersAction, forgetFacesAction, mergePeopleAction, pendingScanAction, regroupAction,
-  removeFaceAction, renamePersonAction, saveScansAction, setSkippedAction,
+  removeFaceAction, renamePersonAction, rescanForOutfitsAction, saveScansAction, setSkippedAction,
 } from "../../people-actions";
 import { ShareLinkDialog, type ShareFolder } from "./ShareLink";
 
 const STRICT = 0.42, LOOSE = 0.58, DEFAULT = 0.5;
 const preview = (id: string) => `/api/media/${id}/preview`;
 
-interface Stats { total: number; scanned: number; pending: number; faces: number }
+interface Stats { total: number; scanned: number; pending: number; faces: number; oldScans: number }
 interface FolderInfo { id: string; name: string; kind: string; shareToken: string | null; sharePassword: boolean; itemIds: string[] }
 
 export function PeoplePanel({ galleryId, people, stats, folders, autoScan }: {
@@ -99,6 +99,13 @@ export function PeoplePanel({ galleryId, people, stats, folders, autoScan }: {
         </div>
       ) : (
         <>
+          {stats.oldScans > 0 && (
+            <p className="notice">
+              Outfits now help tell people apart. {stats.oldScans} {stats.oldScans === 1 ? "photo was" : "photos were"} scanned before that.{" "}
+              <button disabled={pending} onClick={async () => { await rescanForOutfitsAction(galleryId); await scan(); }}>Rescan to use outfits</button>
+              <span className="muted"> Your names, merges and fixes are kept.</span>
+            </p>
+          )}
           <div className="row people-tools">
             <button onClick={scan} disabled={stats.pending === 0 || pending} title={stats.pending === 0 ? "Resync finds new photos; they can be scanned then" : undefined}>
               Scan new photos{stats.pending ? ` (${stats.pending})` : ""}
@@ -154,11 +161,12 @@ export function PeoplePanel({ galleryId, people, stats, folders, autoScan }: {
                       </select>
                     </div>
                     <details>
-                      <summary className="muted">Check photos</summary>
+                      <summary className="muted">Check photos{p.faces.some((f) => f.viaOutfit) ? ` · ${p.faces.filter((f) => f.viaOutfit).length} 👕` : ""}</summary>
                       <ul className="face-list">
                         {p.faces.map((f) => (
                           <li key={f.id}>
                             <span className="face-mini" style={faceCropStyle(preview(f.itemId), f)} />
+                            {f.viaOutfit && <span className="face-outfit" title="Matched with help from the outfit: worth a check">👕</span>}
                             <button className="face-x" title="Not this person" aria-label="Not this person" onClick={() => act(() => removeFaceAction(f.id))}>✕</button>
                           </li>
                         ))}

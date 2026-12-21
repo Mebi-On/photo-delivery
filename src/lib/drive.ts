@@ -66,7 +66,7 @@ async function listChildren(folderId: string): Promise<drive_v3.Schema$File[]> {
   do {
     const res = await drive.files.list({
       q: `'${folderId}' in parents and trashed = false`,
-      fields: "nextPageToken, files(id, name, mimeType, size, modifiedTime)",
+      fields: "nextPageToken, files(id, name, mimeType, size, modifiedTime, imageMediaMetadata(time))",
       pageSize: 1000,
       pageToken,
       supportsAllDrives: true,
@@ -95,7 +95,7 @@ export async function listFolderRecursive(rootId: string): Promise<DriveFile[]> 
       if (f.mimeType === FOLDER) {
         queue.push({ id: f.id!, path: path ? `${path}/${f.name}` : f.name! });
       } else if (f.size) { // Google Docs etc. have no size and cannot be downloaded
-        out.push({ id: f.id!, name: f.name!, mimeType: f.mimeType ?? "", size: Number(f.size), modifiedTime: f.modifiedTime ?? "", section: path });
+        out.push({ id: f.id!, name: f.name!, mimeType: f.mimeType ?? "", size: Number(f.size), modifiedTime: f.modifiedTime ?? "", takenAt: f.imageMediaMetadata?.time ?? null, section: path });
       }
     }
   }

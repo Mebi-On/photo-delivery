@@ -43,6 +43,13 @@
       "when": 1797806823128,
       "tag": "0005_people_and_share_links",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797852463772,
+      "tag": "0006_outfits",
+      "breakpoints": true
     }
   ]
 }

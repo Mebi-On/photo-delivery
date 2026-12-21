@@ -4,8 +4,9 @@
  * positions leave the browser; no photos are uploaded anywhere.
  */
 import type * as FaceApi from "@vladmandic/face-api";
+import { chestBox, outfitShares } from "./outfit";
 
-export interface ScannedFace { x: number; y: number; w: number; h: number; score: number; descriptor: number[] }
+export interface ScannedFace { x: number; y: number; w: number; h: number; score: number; descriptor: number[]; outfit: number[] | null }
 
 type Api = typeof FaceApi;
 let loading: Promise<Api> | null = null;
@@ -40,6 +41,18 @@ function loadImage(url: string): Promise<HTMLImageElement> {
   });
 }
 
+function readPixels(img: HTMLImageElement): Uint8ClampedArray | null {
+  try {
+    const c = document.createElement("canvas");
+    c.width = img.naturalWidth; c.height = img.naturalHeight;
+    const ctx = c.getContext("2d", { willReadFrequently: true })!;
+    ctx.drawImage(img, 0, 0);
+    return ctx.getImageData(0, 0, c.width, c.height).data;
+  } catch {
+    return null; // outfit is optional; faces still work
+  }
+}
+
 const r4 = (v: number) => Math.round(v * 1e4) / 1e4;
 
 /** Find faces in one photo (its preview image). */
@@ -50,16 +63,18 @@ export async function scanPhoto(api: Api, url: string): Promise<ScannedFace[]> {
     .detectAllFaces(img, new api.SsdMobilenetv1Options({ minConfidence: 0.5, maxResults: 60 }))
     .withFaceLandmarks()
     .withFaceDescriptors();
-  return found
-    .filter((f) => f.detection.box.width >= MIN_FACE_PX && f.detection.box.height >= MIN_FACE_PX)
-    .map((f) => {
-      const b = f.detection.box;
-      return {
-        x: r4(b.x / W), y: r4(b.y / H), w: r4(b.width / W), h: r4(b.height / H),
-        score: r4(f.detection.score),
-        descriptor: Array.from(f.descriptor, (v) => Math.round(v * 1e5) / 1e5),
-      };
-    });
+  const kept = found.filter((f) => f.detection.box.width >= MIN_FACE_PX && f.detection.box.height >= MIN_FACE_PX);
+  const pixels = kept.length ? readPixels(img) : null;
+  return kept.map((f) => {
+    const b = f.detection.box;
+    const chest = pixels && chestBox({ x: b.x, y: b.y, w: b.width, h: b.height }, W, H);
+    return {
+      x: r4(b.x / W), y: r4(b.y / H), w: r4(b.width / W), h: r4(b.height / H),
+      score: r4(f.detection.score),
+      descriptor: Array.from(f.descriptor, (v) => Math.round(v * 1e5) / 1e5),
+      outfit: chest && pixels ? outfitShares(pixels, W, chest) : null,
+    };
+  });
 }
 
 /** CSS to show just one face from a photo, with a little room around it. */
