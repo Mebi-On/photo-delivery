@@ -16,7 +16,7 @@ export async function syncCollection(collectionId: string): Promise<{ added: num
     const existing = await db.select({
       id: schema.mediaItems.id, itemKey: schema.mediaItems.itemKey, driveFileId: schema.mediaItems.driveFileId,
       modifiedTime: schema.mediaItems.modifiedTime, rawDriveFileId: schema.mediaItems.rawDriveFileId,
-      fileName: schema.mediaItems.fileName, removedAt: schema.mediaItems.removedAt,
+      fileName: schema.mediaItems.fileName, removedAt: schema.mediaItems.removedAt, takenAt: schema.mediaItems.takenAt,
     }).from(schema.mediaItems).where(eq(schema.mediaItems.collectionId, collectionId));
 
     const r = reconcile(existing, planned);
@@ -26,6 +26,14 @@ export async function syncCollection(collectionId: string): Promise<{ added: num
       }
       for (const u of r.updates) {
         await tx.update(schema.mediaItems).set({ ...u.item, removedAt: null }).where(eq(schema.mediaItems.id, u.id));
+      }
+      // Fill in capture times for photos indexed before they were stored.
+      const known = new Map(existing.map((e) => [e.itemKey, e]));
+      for (const p of planned) {
+        const e = known.get(p.itemKey);
+        if (e && p.takenAt && e.takenAt !== p.takenAt && !r.updates.some((u) => u.id === e.id)) {
+          await tx.update(schema.mediaItems).set({ takenAt: p.takenAt }).where(eq(schema.mediaItems.id, e.id));
+        }
       }
       if (r.removals.length) {
         await tx.update(schema.mediaItems).set({ removedAt: new Date() }).where(inArray(schema.mediaItems.id, r.removals));

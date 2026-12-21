@@ -8,10 +8,11 @@ import { db, schema } from "@/db";
 import type { Person } from "@/db/schema";
 import { addToFolder, createFolder, deleteFolder, FolderError, removeFromFolder, renameFolder } from "./folders";
 
-import { groupFaces, type Anchor } from "./people-group";
+import { eventKey, groupFaces, type Anchor, type FaceIn } from "./people-group";
+import { OUTFIT_BUCKETS } from "./outfit";
 export { distance, groupFaces } from "./people-group";
 
-export interface ScannedFace { x: number; y: number; w: number; h: number; score: number; descriptor: number[] }
+export interface ScannedFace { x: number; y: number; w: number; h: number; score: number; descriptor: number[]; outfit?: number[] | null }
 
 /** How alike two faces must be (fingerprint distance). Lower = stricter. */
 export const STRICTNESS = { strict: 0.42, default: 0.5, loose: 0.58 } as const;
@@ -25,16 +26,31 @@ export async function saveScan(collectionId: string, itemId: string, found: Scan
   const item = await db.query.mediaItems.findFirst({ where: and(eq(schema.mediaItems.id, itemId), eq(schema.mediaItems.collectionId, collectionId)) });
   if (!item) throw new FolderError("Photo not found");
   await db.transaction(async (tx) => {
+    // A rescan keeps your fixes: a face in the same spot keeps its person and "not this person" mark.
+    const before = await tx.select().from(schema.faces).where(eq(schema.faces.itemId, itemId));
     await tx.delete(schema.faces).where(eq(schema.faces.itemId, itemId));
     const clean = found.filter((f) => Array.isArray(f.descriptor) && f.descriptor.length === 128 && f.descriptor.every(Number.isFinite)).slice(0, 60);
     if (clean.length) {
-      await tx.insert(schema.faces).values(clean.map((f) => ({
-        collectionId, itemId, score: f.score, descriptor: f.descriptor,
-        x: clamp01(f.x), y: clamp01(f.y), w: clamp01(f.w), h: clamp01(f.h),
-      })));
+      await tx.insert(schema.faces).values(clean.map((f) => {
+        const box = { x: clamp01(f.x), y: clamp01(f.y), w: clamp01(f.w), h: clamp01(f.h) };
+        const old = before.find((o) => overlap(o, box) > 0.4);
+        // [] = measured, nothing readable; null is only left on faces scanned before outfits existed.
+        const outfit = Array.isArray(f.outfit) && f.outfit.length === OUTFIT_BUCKETS && f.outfit.every(Number.isFinite) ? f.outfit : [];
+        return {
+          collectionId, itemId, score: f.score, descriptor: f.descriptor, outfit, ...box,
+          personId: old?.personId ?? null, pinned: old?.pinned ?? false, viaOutfit: old?.viaOutfit ?? false,
+        };
+      }));
     }
     await tx.update(schema.mediaItems).set({ facesScannedFor: item.modifiedTime }).where(eq(schema.mediaItems.id, itemId));
   });
+}
+/** Intersection over union of two boxes (0–1). */
+function overlap(a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }): number {
+  const ix = Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x));
+  const iy = Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+  const i = ix * iy;
+  return i / (a.w * a.h + b.w * b.h - i || 1);
 }
 const clamp01 = (v: number) => Math.max(0, Math.min(1, Number(v) || 0));
 
@@ -58,25 +74,29 @@ const isAnchored = (p: Person) => !!p.name || !!p.folderId;
 export async function regroup(collectionId: string, threshold: number = STRICTNESS.default): Promise<void> {
   const people = await db.select().from(schema.people).where(eq(schema.people.collectionId, collectionId));
   const anchoredIds = new Set(people.filter(isAnchored).map((p) => p.id));
-  const all = await db.select({ id: schema.faces.id, itemId: schema.faces.itemId, personId: schema.faces.personId, score: schema.faces.score, descriptor: schema.faces.descriptor, pinned: schema.faces.pinned })
-    .from(schema.faces).innerJoin(schema.mediaItems, eq(schema.faces.itemId, schema.mediaItems.id))
+  const rows = await db.select({
+    id: schema.faces.id, itemId: schema.faces.itemId, personId: schema.faces.personId, score: schema.faces.score,
+    descriptor: schema.faces.descriptor, outfit: schema.faces.outfit, pinned: schema.faces.pinned,
+    takenAt: schema.mediaItems.takenAt, section: schema.mediaItems.section,
+  }).from(schema.faces).innerJoin(schema.mediaItems, eq(schema.faces.itemId, schema.mediaItems.id))
     .where(and(eq(schema.faces.collectionId, collectionId), isNull(schema.mediaItems.removedAt)));
+  const all = rows.map((r) => ({ ...r, outfit: r.outfit?.length ? r.outfit : null, event: eventKey(r.takenAt, r.section) } satisfies FaceIn & { personId: string | null; pinned: boolean }));
 
-  const anchors: Anchor[] = [...anchoredIds].map((id) => {
-    const fs = all.filter((f) => f.personId === id);
-    return { id, descriptors: fs.map((f) => f.descriptor), itemIds: new Set(fs.map((f) => f.itemId)) };
-  }).filter((a) => a.descriptors.length > 0);
+  const anchors: Anchor[] = [...anchoredIds].map((id) => ({ id, faces: all.filter((f) => f.personId === id) })).filter((a) => a.faces.length > 0);
   const free = all.filter((f) => !f.pinned && !(f.personId && anchoredIds.has(f.personId)));
-  const { toAnchor, clusters } = groupFaces(free, anchors, threshold);
+  const { toAnchor, clusters, viaOutfit } = groupFaces(free, anchors, threshold);
 
   await db.transaction(async (tx) => {
     // Drop unconfirmed people; their faces are regrouped below.
     const loose = people.filter((p) => !isAnchored(p)).map((p) => p.id);
     if (loose.length) await tx.delete(schema.people).where(inArray(schema.people.id, loose));
-    for (const [faceId, personId] of toAnchor) await tx.update(schema.faces).set({ personId }).where(eq(schema.faces.id, faceId));
+    if (free.length) await tx.update(schema.faces).set({ viaOutfit: false }).where(inArray(schema.faces.id, free.map((f) => f.id)));
+    for (const [faceId, personId] of toAnchor) await tx.update(schema.faces).set({ personId, viaOutfit: viaOutfit.has(faceId) }).where(eq(schema.faces.id, faceId));
     for (const ids of clusters) {
       const [p] = await tx.insert(schema.people).values({ collectionId }).returning();
       await tx.update(schema.faces).set({ personId: p.id }).where(inArray(schema.faces.id, ids));
+      const viaIds = ids.filter((i) => viaOutfit.has(i));
+      if (viaIds.length) await tx.update(schema.faces).set({ viaOutfit: true }).where(inArray(schema.faces.id, viaIds));
     }
   });
   await syncFolders(collectionId);
@@ -86,14 +106,14 @@ export interface PersonView {
   id: string; label: string; name: string | null; skipped: boolean;
   folderId: string | null; folderName: string | null; shareToken: string | null;
   photoCount: number; itemIds: string[];
-  faces: { id: string; itemId: string; x: number; y: number; w: number; h: number }[];
+  faces: { id: string; itemId: string; x: number; y: number; w: number; h: number; viaOutfit: boolean }[];
 }
 
 /** People with their photos, biggest first. Unnamed people are "Person 1, 2…" in order of first appearance. */
 export async function listPeople(collectionId: string): Promise<PersonView[]> {
   const people = await db.select().from(schema.people).where(eq(schema.people.collectionId, collectionId)).orderBy(asc(schema.people.createdAt));
   if (!people.length) return [];
-  const faces = await db.select({ id: schema.faces.id, itemId: schema.faces.itemId, personId: schema.faces.personId, x: schema.faces.x, y: schema.faces.y, w: schema.faces.w, h: schema.faces.h, score: schema.faces.score })
+  const faces = await db.select({ id: schema.faces.id, itemId: schema.faces.itemId, personId: schema.faces.personId, x: schema.faces.x, y: schema.faces.y, w: schema.faces.w, h: schema.faces.h, score: schema.faces.score, viaOutfit: schema.faces.viaOutfit })
     .from(schema.faces).innerJoin(schema.mediaItems, eq(schema.faces.itemId, schema.mediaItems.id))
     .where(and(eq(schema.faces.collectionId, collectionId), isNull(schema.mediaItems.removedAt), inArray(schema.faces.personId, people.map((p) => p.id))));
   const folderRows = await db.select({ id: schema.folders.id, name: schema.folders.name, shareToken: schema.folders.shareToken }).from(schema.folders).where(eq(schema.folders.collectionId, collectionId));
@@ -110,7 +130,7 @@ export async function listPeople(collectionId: string): Promise<PersonView[]> {
       id: p.id, name: p.name, skipped: p.skipped, label: p.name ?? nextLabel(),
       folderId: folder?.id ?? null, folderName: folder?.name ?? null, shareToken: folder?.shareToken ?? null,
       photoCount: itemIds.length, itemIds,
-      faces: mine.map(({ id, itemId, x, y, w, h }) => ({ id, itemId, x, y, w, h })),
+      faces: mine.map(({ id, itemId, x, y, w, h, viaOutfit }) => ({ id, itemId, x, y, w, h, viaOutfit })),
     };
   }).filter((p) => p.photoCount > 0).sort((a, b) => b.photoCount - a.photoCount);
 }
@@ -120,8 +140,11 @@ export async function scanStats(collectionId: string) {
     total: sql<number>`count(*) filter (where ${schema.mediaItems.kind} <> 'VIDEO')::int`,
     scanned: sql<number>`count(*) filter (where ${schema.mediaItems.kind} <> 'VIDEO' and ${schema.mediaItems.facesScannedFor} = ${schema.mediaItems.modifiedTime})::int`,
   }).from(schema.mediaItems).where(and(eq(schema.mediaItems.collectionId, collectionId), isNull(schema.mediaItems.removedAt)));
-  const [{ faces }] = await db.select({ faces: sql<number>`count(*)::int` }).from(schema.faces).where(eq(schema.faces.collectionId, collectionId));
-  return { total, scanned, pending: total - scanned, faces };
+  const [{ faces, oldScans }] = await db.select({
+    faces: sql<number>`count(*)::int`,
+    oldScans: sql<number>`count(distinct ${schema.faces.itemId}) filter (where ${schema.faces.outfit} is null)::int`,
+  }).from(schema.faces).where(eq(schema.faces.collectionId, collectionId));
+  return { total, scanned, pending: total - scanned, faces, oldScans };
 }
 
 async function getPerson(personId: string): Promise<Person> {
@@ -251,4 +274,13 @@ export async function forgetPersonInPhotos(folderId: string, itemIds: string[]):
   await db.update(schema.faces).set({ personId: null, pinned: true })
     .where(and(eq(schema.faces.personId, person.id), inArray(schema.faces.itemId, itemIds)));
   await syncFolders(person.collectionId);
+}
+
+/** "Rescan to use outfits": photos scanned before outfits were measured are scanned again (fixes are kept). */
+export async function markOldScansForRescan(collectionId: string): Promise<number> {
+  const items = await db.selectDistinct({ itemId: schema.faces.itemId }).from(schema.faces)
+    .where(and(eq(schema.faces.collectionId, collectionId), isNull(schema.faces.outfit)));
+  if (!items.length) return 0;
+  await db.update(schema.mediaItems).set({ facesScannedFor: null }).where(inArray(schema.mediaItems.id, items.map((i) => i.itemId)));
+  return items.length;
 }

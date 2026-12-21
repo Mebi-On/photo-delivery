@@ -58,3 +58,9 @@ export async function createPeopleFoldersAction(galleryId: string, minPhotos: nu
 export async function forgetFacesAction(galleryId: string) {
   return run(() => P.forgetFaces(galleryId));
 }
+
+/** Marks photos scanned before outfits existed so the next scan measures them (fixes are kept). */
+export async function rescanForOutfitsAction(galleryId: string): Promise<number> {
+  await requireAdmin();
+  return P.markOldScansForRescan(galleryId);
+}

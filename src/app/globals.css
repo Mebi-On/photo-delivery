@@ -394,3 +394,5 @@ th { font-weight: 600; color: var(--muted); font-size: var(--fs-sm); }
 .share-dialog h2 { margin-top: 0; }
 .share-dialog .row { gap: var(--s2); margin: var(--s3) 0; flex-wrap: wrap; }
 .share-url input { flex: 1; min-width: 180px; font-family: ui-monospace, Menlo, monospace; font-size: var(--fs-sm); }
+.face-outfit { position: absolute; left: -4px; bottom: -4px; font-size: 12px; line-height: 1; background: var(--surface); border-radius: 50%; padding: 1px; }
+.face-list li:has(.face-outfit) .face-mini { outline: 2px solid var(--star); outline-offset: 1px; }

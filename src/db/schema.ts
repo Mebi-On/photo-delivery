@@ -57,6 +57,8 @@ export const mediaItems = pgTable("media_items", {
   thumbError: text("thumb_error"),
   /** modifiedTime this photo was last scanned for faces (null = not scanned). */
   facesScannedFor: text("faces_scanned_for"),
+  /** Capture time from Drive (EXIF), e.g. "2024:05:01 14:03:22". Used to tell events apart. */
+  takenAt: text("taken_at"),
   removedAt: timestamp("removed_at", { withTimezone: true }),
   createdAt: now("created_at"),
 }, (t) => [
@@ -174,6 +176,10 @@ export const faces = pgTable("faces", {
   x: real("x").notNull(), y: real("y").notNull(), w: real("w").notNull(), h: real("h").notNull(),
   score: real("score").notNull(),
   descriptor: real("descriptor").array().notNull(),
+  /** Outfit colour shares under the face (24 buckets summing to 1); null if not measured. */
+  outfit: real("outfit").array(),
+  /** Joined its person because the outfit matched (shown as 👕 in review). */
+  viaOutfit: boolean("via_outfit").notNull().default(false),
   /** Set when you moved this face out of a person by hand, so regrouping leaves it alone. */
   pinned: boolean("pinned").notNull().default(false),
   createdAt: now("created_at"),
