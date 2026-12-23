@@ -8,11 +8,12 @@ import { AdminPhotoGrid } from "./AdminPhotoGrid";
 import { FolderChip } from "./FolderChip";
 import { PeoplePanel } from "./PeoplePanel";
 import { SyncReportView } from "./SyncReportView";
+import { ResyncButton } from "./ResyncButton";
 import { listPeople, scanStats } from "@/lib/people";
 import { DownloadForm } from "@/components/DownloadForm";
 import { ActionForm } from "../../AdminForms";
 import { GallerySettingsFields } from "../../GallerySettingsFields";
-import { adminDeleteComment, adminReply, deleteGallery, markAllRead, resyncCollection, updateGallery } from "../../actions";
+import { adminDeleteComment, adminReply, deleteGallery, markAllRead, updateGallery } from "../../actions";
 
 export const dynamic = "force-dynamic";
 
@@ -54,7 +55,7 @@ export default async function GalleryAdmin({ params, searchParams }: { params: P
           <h1>{g.name}</h1>
           <span className="spacer" />
           <a href={`/g/${g.slug}`} target="_blank" className="btn">Preview as client ↗</a>
-          <form action={resyncCollection.bind(null, g.id)}><button>Resync from Drive</button></form>
+          <ResyncButton galleryId={g.id} />
         </div>
         <p className="muted">
           Client link: <code>/g/{g.slug}</code>{g.passwordHash ? " · password protected" : " · no password"}

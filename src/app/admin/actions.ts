@@ -11,7 +11,8 @@ import { folderAccessError, getFolder, parseFolderId } from "@/lib/drive";
 
 import { slugify, uniqueSlug } from "@/lib/slug";
 import { FORMATS } from "@/lib/download-plan";
-import { PORTFOLIO_SETTING, requestPortfolioSync, requestSync } from "@/lib/sync";
+import { PORTFOLIO_SETTING, requestPortfolioSync, requestSync, syncCollection } from "@/lib/sync";
+import { workerEnabled } from "@/lib/jobs";
 
 export type AdminFormState = { error?: string; ok?: string } | undefined;
 
@@ -81,6 +82,26 @@ export async function resyncCollection(id: string) {
   await requireAdmin();
   await requestSync(id).catch(() => {}); // a failure is recorded on the gallery and shown
   revalidatePath(`/admin/galleries/${id}`);
+}
+
+/** Resync button on a gallery page: says what happened instead of failing quietly. */
+export async function resyncNow(id: string): Promise<{ ok: boolean; message: string }> {
+  await requireAdmin();
+  try {
+    if (workerEnabled()) {
+      await requestSync(id);
+      return { ok: true, message: "Sync queued: the background worker will run it shortly." };
+    }
+    const r = await syncCollection(id);
+    const g = await db.query.collections.findFirst({ where: eq(schema.collections.id, id) });
+    const rep = g?.syncReport;
+    return { ok: true, message: `Synced${rep ? `: ${rep.driveFiles} Drive files → ${rep.items} photos & videos` : ""} (${r.added} new, ${r.updated} changed, ${r.removed} removed).` };
+  } catch (e) {
+    console.error("resync failed", e);
+    return { ok: false, message: `Sync failed: ${e instanceof Error ? e.message : String(e)}` };
+  } finally {
+    revalidatePath(`/admin/galleries/${id}`);
+  }
 }
 
 export async function deleteGallery(id: string) {
