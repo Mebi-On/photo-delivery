@@ -43,8 +43,6 @@
       "when": 1797806823128,
       "tag": "0005_people_and_share_links",
       "breakpoints": true
-<<<<<<< Updated upstream
-=======
     },
     {
       "idx": 6,
@@ -52,7 +50,6 @@
       "when": 1798014100929,
       "tag": "0006_sync_report",
       "breakpoints": true
->>>>>>> Stashed changes
     }
   ]
 }

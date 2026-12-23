@@ -394,8 +394,6 @@ th { font-weight: 600; color: var(--muted); font-size: var(--fs-sm); }
 .share-dialog h2 { margin-top: 0; }
 .share-dialog .row { gap: var(--s2); margin: var(--s3) 0; flex-wrap: wrap; }
 .share-url input { flex: 1; min-width: 180px; font-family: ui-monospace, Menlo, monospace; font-size: var(--fs-sm); }
-<<<<<<< Updated upstream
-=======
 
 /* ---------- Sync report ---------- */
 .sync-report { margin: var(--s2) 0 var(--s3); }
@@ -403,4 +401,3 @@ th { font-weight: 600; color: var(--muted); font-size: var(--fs-sm); }
 .report-reasons details { margin: var(--s1) 0; font-size: var(--fs-sm); }
 .report-reasons p { margin: var(--s1) 0; }
 .report-list { max-height: 240px; overflow: auto; margin: 0; padding: var(--s2) var(--s2) var(--s2) var(--s5); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); font-family: ui-monospace, Menlo, monospace; font-size: var(--fs-xs); }
->>>>>>> Stashed changes

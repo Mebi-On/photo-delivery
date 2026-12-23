@@ -66,11 +66,7 @@ async function listChildren(folderId: string): Promise<drive_v3.Schema$File[]> {
   do {
     const res = await drive.files.list({
       q: `'${folderId}' in parents and trashed = false`,
-<<<<<<< Updated upstream
-      fields: "nextPageToken, files(id, name, mimeType, size, modifiedTime)",
-=======
       fields: "nextPageToken, files(id, name, mimeType, size, modifiedTime, shortcutDetails(targetId, targetMimeType))",
->>>>>>> Stashed changes
       pageSize: 1000,
       pageToken,
       supportsAllDrives: true,
@@ -121,15 +117,10 @@ export async function listFolderRecursive(rootId: string, skipped: SkippedFile[]
         if (visited.has(f.id!)) continue; // shortcut loops
         visited.add(f.id!);
         queue.push({ id: f.id!, path: path ? `${path}/${f.name}` : f.name! });
-<<<<<<< Updated upstream
-      } else if (f.size) { // Google Docs etc. have no size and cannot be downloaded
-        out.push({ id: f.id!, name: f.name!, mimeType: f.mimeType ?? "", size: Number(f.size), modifiedTime: f.modifiedTime ?? "", section: path });
-=======
       } else if (f.size) {
         out.push({ id: f.id!, name: f.name!, mimeType: f.mimeType ?? "", size: Number(f.size), modifiedTime: f.modifiedTime ?? "", section: path });
       } else {
         skipped.push({ name: f.name!, section: path, reason: "Google Docs/Sheets file, not a photo" });
->>>>>>> Stashed changes
       }
     }
   }
