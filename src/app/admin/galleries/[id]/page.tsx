@@ -7,6 +7,7 @@ import { AdminBar } from "../../AdminBar";
 import { AdminPhotoGrid } from "./AdminPhotoGrid";
 import { FolderChip } from "./FolderChip";
 import { PeoplePanel } from "./PeoplePanel";
+import { SyncReportView } from "./SyncReportView";
 import { listPeople, scanStats } from "@/lib/people";
 import { DownloadForm } from "@/components/DownloadForm";
 import { ActionForm } from "../../AdminForms";
@@ -61,6 +62,7 @@ export default async function GalleryAdmin({ params, searchParams }: { params: P
           {" · "}last synced {g.lastSyncedAt ? g.lastSyncedAt.toLocaleString() : "never"}
         </p>
         {g.syncError && <p className="notice"><strong>Sync error:</strong> {g.syncError}</p>}
+        <SyncReportView report={g.syncReport ?? null} />
         {faceStats.scanned > 0 && faceStats.pending > 0 && tab !== "people" && (
           <p className="notice">{faceStats.pending} new {faceStats.pending === 1 ? "photo hasn't" : "photos haven't"} been scanned for faces · <Link href="?tab=people&scan=1">Scan now</Link></p>
         )}

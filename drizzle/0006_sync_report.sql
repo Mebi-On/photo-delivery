@@ -1,0 +1,1 @@
+ALTER TABLE "collections" ADD COLUMN "sync_report" jsonb;

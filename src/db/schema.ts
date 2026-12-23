@@ -1,5 +1,5 @@
 import {
-  customType, pgTable, real, pgEnum, text, boolean, timestamp, integer, bigint, primaryKey, uniqueIndex, index,
+  customType, pgTable, real, jsonb, pgEnum, text, boolean, timestamp, integer, bigint, primaryKey, uniqueIndex, index,
 } from "drizzle-orm/pg-core";
 import { createId } from "../lib/ids";
 
@@ -31,6 +31,8 @@ export const collections = pgTable("collections", {
   coverItemId: text("cover_item_id"),
   lastSyncedAt: timestamp("last_synced_at", { withTimezone: true }),
   syncError: text("sync_error"),
+  /** Where every Drive file went in the last sync (see SyncReport). */
+  syncReport: jsonb("sync_report").$type<import("@/lib/sync-plan").SyncReport>(),
   createdAt: now("created_at"),
 });
 

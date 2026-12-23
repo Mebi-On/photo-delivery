@@ -66,6 +66,9 @@ describe("gallery sync against Postgres", () => {
     drive.files = [file("DSC_1.JPG", "Ceremony"), file("DSC_1.NEF", "Ceremony"), file("DSC_2.JPG", "Ceremony"), file("clip.mp4"), file("invoice.pdf")];
     const r = await m.sync.syncCollection(g.id);
     expect(r).toEqual({ added: 3, updated: 0, removed: 0 });
+    // The gallery remembers why Drive's 5 files became 3 items.
+    const saved = await db.query.collections.findFirst({ where: m.drizzle.eq(schema.collections.id, g.id) });
+    expect(saved!.syncReport).toMatchObject({ driveFiles: 5, items: 3, rawAttached: [{ name: "DSC_1.NEF", to: "DSC_1.JPG" }], unsupported: [{ name: "invoice.pdf" }], duplicates: [], skipped: [] });
     expect(queued.thumbs).toHaveLength(3);
     const items = await m.data.loadGalleryItems(g.id, null);
     expect(items.map((i) => i.fileName)).toEqual(["clip.mp4", "DSC_1.JPG", "DSC_2.JPG"]);
