@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { planItems, reconcile, type DriveFile, type ExistingItem } from "@/lib/sync-plan";
+import { planItems, reconcile, type DriveFile, type ExistingItem, type SyncReport } from "@/lib/sync-plan";
 import { sortItems } from "@/lib/order";
 
 let n = 0;
@@ -89,5 +89,38 @@ describe("duplicates", () => {
   it("keeps same-name files that differ in size or folder", () => {
     expect(planItems([f("A.JPG", "", { size: 500 }), f("A.JPG", "", { size: 501 })])).toHaveLength(2);
     expect(planItems([f("A.JPG", "x", { size: 500 }), f("A.JPG", "y", { size: 500 })])).toHaveLength(2);
+  });
+});
+
+describe("sync report (why Drive's count differs)", () => {
+  const empty = (): SyncReport => ({ driveFiles: 0, items: 0, rawAttached: [], duplicates: [], unsupported: [], skipped: [] });
+
+  it("accounts for every file: RAW pairs, duplicates, non-photos", () => {
+    const files = [
+      f("DSC_1.JPG"), f("DSC_1.NEF"), // one photo, two files
+      f("DSC_2.JPG"), f("DSC_2.JPG"), // same upload twice (same name and size)
+      f("notes.pdf"), f("DSC_3.JPG.xmp"),
+      f("DSC_4.JPG"), f("clip.mp4"),
+    ];
+    const r = empty();
+    const items = planItems(files, r);
+    expect(r.items).toBe(items.length);
+    expect(items).toHaveLength(4);
+    expect(r.rawAttached).toEqual([{ name: "DSC_1.NEF", section: "", to: "DSC_1.JPG" }]);
+    expect(r.duplicates.map((d) => d.name)).toEqual(["DSC_2.JPG"]);
+    expect(r.unsupported.map((d) => d.name)).toEqual(["notes.pdf", "DSC_3.JPG.xmp"]);
+    expect(files.length - items.length).toBe(r.rawAttached.length + r.duplicates.length + r.unsupported.length);
+  });
+
+  it("three different photos with the same name in one folder (two cameras) are all kept", () => {
+    const items = planItems([f("IMG_1.JPG", "", { size: 1 }), f("IMG_1.JPG", "", { size: 2 }), f("IMG_1.JPG", "", { size: 3 })]);
+    expect(items).toHaveLength(3);
+    expect(new Set(items.map((i) => i.itemKey)).size).toBe(3);
+  });
+
+  it("same-name photos keep their keys from one sync to the next, whatever order Drive lists them in", () => {
+    const a = f("IMG_1.JPG", "", { size: 1 }), b = f("IMG_1.JPG", "", { size: 2 }), c = f("IMG_1.JPG", "", { size: 3 });
+    const k = (xs: DriveFile[]) => Object.fromEntries(planItems(xs).map((i) => [i.driveFileId, i.itemKey]));
+    expect(k([a, b, c])).toEqual(k([c, a, b]));
   });
 });

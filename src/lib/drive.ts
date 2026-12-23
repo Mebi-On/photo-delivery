@@ -66,7 +66,11 @@ async function listChildren(folderId: string): Promise<drive_v3.Schema$File[]> {
   do {
     const res = await drive.files.list({
       q: `'${folderId}' in parents and trashed = false`,
+<<<<<<< Updated upstream
       fields: "nextPageToken, files(id, name, mimeType, size, modifiedTime)",
+=======
+      fields: "nextPageToken, files(id, name, mimeType, size, modifiedTime, shortcutDetails(targetId, targetMimeType))",
+>>>>>>> Stashed changes
       pageSize: 1000,
       pageToken,
       supportsAllDrives: true,
@@ -85,17 +89,47 @@ export async function getFolder(folderId: string): Promise<{ id: string; name: s
   return { id: res.data.id!, name: res.data.name! };
 }
 
-/** All files below a folder; subfolder paths become sections. */
-export async function listFolderRecursive(rootId: string): Promise<DriveFile[]> {
+const SHORTCUT = "application/vnd.google-apps.shortcut";
+
+/** A Drive item that couldn't be used at all, and why (shown in the sync report). */
+export interface SkippedFile { name: string; section: string; reason: string }
+
+/**
+ * All files below a folder; subfolder paths become sections. Shortcuts
+ * ("Add shortcut to Drive") are followed to the real file or folder.
+ */
+export async function listFolderRecursive(rootId: string, skipped: SkippedFile[] = []): Promise<DriveFile[]> {
   const out: DriveFile[] = [];
   const queue: { id: string; path: string }[] = [{ id: rootId, path: "" }];
+  const visited = new Set<string>([rootId]);
+  const { drive } = client();
   while (queue.length) {
     const { id, path } = queue.shift()!;
-    for (const f of await listChildren(id)) {
+    for (const child of await listChildren(id)) {
+      let f = child;
+      if (f.mimeType === SHORTCUT) {
+        const target = f.shortcutDetails?.targetId;
+        try {
+          const t = (await drive.files.get({ fileId: target!, fields: "id, name, mimeType, size, modifiedTime", supportsAllDrives: true })).data;
+          f = { ...t, name: f.name ?? t.name }; // keep the shortcut's name, as shown in the folder
+        } catch {
+          skipped.push({ name: f.name!, section: path, reason: "Shortcut to a file this site can't open (share the original with \"Anyone with the link\")" });
+          continue;
+        }
+      }
       if (f.mimeType === FOLDER) {
+        if (visited.has(f.id!)) continue; // shortcut loops
+        visited.add(f.id!);
         queue.push({ id: f.id!, path: path ? `${path}/${f.name}` : f.name! });
+<<<<<<< Updated upstream
       } else if (f.size) { // Google Docs etc. have no size and cannot be downloaded
         out.push({ id: f.id!, name: f.name!, mimeType: f.mimeType ?? "", size: Number(f.size), modifiedTime: f.modifiedTime ?? "", section: path });
+=======
+      } else if (f.size) {
+        out.push({ id: f.id!, name: f.name!, mimeType: f.mimeType ?? "", size: Number(f.size), modifiedTime: f.modifiedTime ?? "", section: path });
+      } else {
+        skipped.push({ name: f.name!, section: path, reason: "Google Docs/Sheets file, not a photo" });
+>>>>>>> Stashed changes
       }
     }
   }

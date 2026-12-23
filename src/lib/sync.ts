@@ -1,7 +1,7 @@
 import { and, eq, inArray, isNotNull, isNull, or, ne } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { listFolderRecursive, listSubfolders } from "./drive";
-import { planItems, reconcile } from "./sync-plan";
+import { listFolderRecursive, listSubfolders, type SkippedFile } from "./drive";
+import { planItems, reconcile, type SyncReport } from "./sync-plan";
 import { after } from "next/server";
 import { enqueueThumbs, enqueueSync, enqueuePortfolioSync, workerEnabled } from "./jobs";
 import { config } from "./env";
@@ -12,7 +12,10 @@ export async function syncCollection(collectionId: string): Promise<{ added: num
   const collection = await db.query.collections.findFirst({ where: eq(schema.collections.id, collectionId) });
   if (!collection) return { added: 0, updated: 0, removed: 0 };
   try {
-    const planned = planItems(await listFolderRecursive(collection.driveFolderId));
+    const skipped: SkippedFile[] = [];
+    const files = await listFolderRecursive(collection.driveFolderId, skipped);
+    const report: SyncReport = { driveFiles: files.length + skipped.length, items: 0, rawAttached: [], duplicates: [], unsupported: [], skipped };
+    const planned = planItems(files, report);
     const existing = await db.select({
       id: schema.mediaItems.id, itemKey: schema.mediaItems.itemKey, driveFileId: schema.mediaItems.driveFileId,
       modifiedTime: schema.mediaItems.modifiedTime, rawDriveFileId: schema.mediaItems.rawDriveFileId,
@@ -30,7 +33,7 @@ export async function syncCollection(collectionId: string): Promise<{ added: num
       if (r.removals.length) {
         await tx.update(schema.mediaItems).set({ removedAt: new Date() }).where(inArray(schema.mediaItems.id, r.removals));
       }
-      await tx.update(schema.collections).set({ lastSyncedAt: new Date(), syncError: null }).where(eq(schema.collections.id, collectionId));
+      await tx.update(schema.collections).set({ lastSyncedAt: new Date(), syncError: null, syncReport: report }).where(eq(schema.collections.id, collectionId));
     });
 
     // Previews that failed before get another try (e.g. RAW files, now that embedded previews are read).
