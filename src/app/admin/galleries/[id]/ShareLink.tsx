@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { disableShareLinkAction, enableShareLinkAction, regenerateShareLinkAction, setSharePasswordAction } from "../../folder-actions";
+import { useBusy } from "@/lib/busy";
 
 export interface ShareFolder { id: string; name: string; shareToken: string | null; sharePassword: boolean; count: number }
 
@@ -15,6 +16,7 @@ export function ShareLinkDialog({ folder, onClose }: { folder: ShareFolder; onCl
   const [pw, setPw] = useState("");
   const [msg, setMsg] = useState("");
   const [pending, start] = useTransition();
+  useBusy(pending);
   useEffect(() => { ref.current?.showModal(); }, []);
 
   const url = token ? `${window.location.origin}/f/${token}` : "";

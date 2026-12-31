@@ -7,6 +7,7 @@ import { sortItems } from "@/lib/order";
 import { PORTFOLIO_SETTING } from "@/lib/sync";
 import { ActionForm } from "../AdminForms";
 import { resyncPortfolio, setPortfolioFolder, updateAlbums } from "../actions";
+import { SubmitButton } from "@/components/SubmitButton";
 
 export const dynamic = "force-dynamic";
 
@@ -27,7 +28,7 @@ export default async function PortfolioAdmin() {
       <ActionForm action={setPortfolioFolder} submit="Save portfolio folder">
         <p><label>Portfolio Drive folder link <input name="folder" size={70} placeholder={setting ? `current: ${setting.value}` : "https://drive.google.com/drive/folders/…"} required /></label></p>
       </ActionForm>
-      {setting && <form action={resyncPortfolio}><button>Resync albums now</button></form>}
+      {setting && <form action={resyncPortfolio}><SubmitButton pendingText="Syncing…">Resync albums now</SubmitButton></form>}
 
       <h2>Albums</h2>
       {albums.length === 0 ? <p>No albums yet.</p> : (
@@ -51,7 +52,7 @@ export default async function PortfolioAdmin() {
               ))}
             </tbody>
           </table></div>
-          <button>Save order and covers</button>
+          <SubmitButton pendingText="Saving…">Save order and covers</SubmitButton>
         </form>
       )}
     </main>

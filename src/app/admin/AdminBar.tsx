@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { logout } from "./login/actions";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { SubmitButton } from "@/components/SubmitButton";
 
 export function AdminBar() {
   const [open, setOpen] = useState(false);
@@ -18,7 +19,7 @@ export function AdminBar() {
         <span className="spacer" />
         <a href="/portfolio" target="_blank">View portfolio ↗</a>
         <ThemeToggle className="on-dark" />
-        <form action={logout}><button>Log out</button></form>
+        <form action={logout}><SubmitButton>Log out</SubmitButton></form>
       </nav>
     </div>
   );

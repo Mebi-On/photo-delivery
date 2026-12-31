@@ -11,6 +11,7 @@ import { useGridKeys } from "@/lib/use-grid-keys";
 import { useTouchMode } from "@/lib/use-touch";
 import { Lbl } from "@/components/Lbl";
 import { NoPreview } from "@/components/NoPreview";
+import { navGo } from "@/lib/busy";
 
 interface Props {
   slug: string;
@@ -122,7 +123,7 @@ export function GalleryClient({ slug, items: initial, canStar, showStars, showCo
     setLastClicked(id);
     keysClicked(id);
   };
-  const open = (id: string) => router.push(`${slug.startsWith("~") ? `/f/${slug.slice(1)}` : `/g/${slug}`}/i/${id}`);
+  const open = (id: string) => navGo(router, `${slug.startsWith("~") ? `/f/${slug.slice(1)}` : `/g/${slug}`}/i/${id}`);
   const toggleOne = (id: string) => setSelected((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
 
   /** Touch: tap opens (or selects in selection mode); long-press starts selection mode. */
@@ -197,7 +198,7 @@ export function GalleryClient({ slug, items: initial, canStar, showStars, showCo
   });
 
   const downloadForm = (compact: boolean) => downloadsEnabled && formats.length > 0 && (
-    <form method="post" action={`/api/g/${encodeURIComponent(slug)}/download`} className={compact ? "download-sheet" : "row"}>
+    <form method="post" action={`/api/g/${encodeURIComponent(slug)}/download`} className={compact ? "download-sheet" : "row"} data-download>
       {[...selected].map((id) => <input key={id} type="hidden" name="itemIds" value={id} />)}
       <select name="format" value={format} onChange={(e) => setFormat(e.target.value)} aria-label="Format">
         {formats.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
@@ -224,9 +225,9 @@ export function GalleryClient({ slug, items: initial, canStar, showStars, showCo
 
       {folders.length > 0 && (
         <nav className="tabs folder-tabs" aria-label="Folders">
-          <a href="#" className={folderId === null ? "active" : ""} onClick={(e) => { e.preventDefault(); pickFolder(null); }}>All photos ({items.length})</a>
+          <a href="#" data-no-progress className={folderId === null ? "active" : ""} onClick={(e) => { e.preventDefault(); pickFolder(null); }}>All photos ({items.length})</a>
           {folders.map((f) => (
-            <a key={f.id} href={`?f=${f.id}`} className={folderId === f.id ? "active" : ""} onClick={(e) => { e.preventDefault(); pickFolder(f.id); }}>
+            <a key={f.id} href={`?f=${f.id}`} data-no-progress className={folderId === f.id ? "active" : ""} onClick={(e) => { e.preventDefault(); pickFolder(f.id); }}>
               {f.name} ({items.filter((i) => f.itemIds.includes(i.id)).length})
             </a>
           ))}

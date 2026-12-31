@@ -9,7 +9,7 @@ export function DownloadForm({ slug, itemIds, label, formats = [...FORMATS] }: {
   const [format, setFormat] = useState(formats[0] ?? "original");
   const converted = !["original", "original_raw"].includes(format);
   return (
-    <form method="post" action={`/api/g/${slug}/download`} className="row dl-form">
+    <form method="post" action={`/api/g/${slug}/download`} className="row dl-form" data-download>
       {itemIds.map((id) => <input key={id} type="hidden" name="itemIds" value={id} />)}
       <select name="format" value={format} onChange={(e) => setFormat(e.target.value)} aria-label="Format">
         {formats.map((f) => <option key={f} value={f}>{FORMAT_LABELS[f as keyof typeof FORMAT_LABELS] ?? f}</option>)}

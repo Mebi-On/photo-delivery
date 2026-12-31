@@ -18,12 +18,25 @@ export function buildZip(entries: Entry[], getSource: EntrySource, opts: { estim
 
   (async () => {
     let done = 0;
+    const failed: string[] = [];
     for (const entry of entries) {
-      const src = await getSource(entry);
+      let src: Readable | Buffer;
+      try {
+        src = await getSource(entry);
+      } catch (e) {
+        // One bad file shouldn't ruin the whole ZIP: skip it and say so inside the ZIP.
+        console.error(`[zip] skipped ${entry.name}:`, e);
+        failed.push(`${entry.name}: ${e instanceof Error ? e.message : String(e)}`);
+        opts.onProgress?.(++done);
+        continue;
+      }
       const entered = once(archive, "entry");
       archive.append(src, { name: entry.name });
       await entered;
       opts.onProgress?.(++done);
+    }
+    if (failed.length) {
+      archive.append(Buffer.from(`These ${failed.length} file(s) couldn't be downloaded:\r\n\r\n${failed.join("\r\n")}\r\n`), { name: "_could-not-download.txt" });
     }
     await archive.finalize();
   })().catch((err) => archive.destroy(err));

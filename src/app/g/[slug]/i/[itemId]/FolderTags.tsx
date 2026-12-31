@@ -3,11 +3,13 @@
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 import { addToFolderAction, createFolderAction, removeFromFolderAction } from "@/app/admin/folder-actions";
+import { useBusy } from "@/lib/busy";
 
 /** Admin only: which folders this photo is in, with quick add/remove. */
 export function FolderTags({ itemId, galleryId, folders }: { itemId: string; galleryId: string; folders: { id: string; name: string; has: boolean }[] }) {
   const router = useRouter();
   const [pending, start] = useTransition();
+  useBusy(pending);
   const act = (fn: () => Promise<{ error?: string }>) => start(async () => { const r = await fn(); if (r.error) alert(r.error); else router.refresh(); });
   const inFolders = folders.filter((f) => f.has), others = folders.filter((f) => !f.has);
   return (

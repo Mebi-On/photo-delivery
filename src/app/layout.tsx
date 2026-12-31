@@ -1,6 +1,7 @@
 import "./globals.css";
 import { UpdateNotice } from "@/components/UpdateNotice";
 import { Bounce } from "@/components/Bounce";
+import { PendingUI } from "@/components/PendingUI";
 import { themeScript } from "@/lib/theme";
 
 export const metadata = { title: "Photo delivery" };
@@ -18,6 +19,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <Bounce>{children}</Bounce>
         <UpdateNotice />
+        <PendingUI />
       </body>
     </html>
   );

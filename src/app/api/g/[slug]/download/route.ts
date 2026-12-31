@@ -1,11 +1,11 @@
-import { redirect } from "next/navigation";
+import { redirect, unstable_rethrow } from "next/navigation";
 import { db, schema } from "@/db";
 import { ensureVisitor, getGalleryContext, inScope, keyBase } from "@/lib/access";
 import { planDownload, validateChoice, zipFileName, singleFileName } from "@/lib/download-plan";
 import { loadItemsForDownload } from "@/lib/load-items";
 import { buildZip } from "@/lib/zip";
 import { entrySource } from "@/lib/entry-source";
-import { streamFile } from "@/lib/drive";
+import { DriveError, streamFile } from "@/lib/drive";
 import { convertItem } from "@/lib/sources";
 import { FORMAT_INFO } from "@/lib/media";
 import { enqueueZip, workerEnabled } from "@/lib/jobs";
@@ -19,28 +19,50 @@ export const maxDuration = 300; // Vercel Hobby limit; big converted sets go to 
  * Form POST with itemIds (repeated), format, size.
  * 1 item → the file itself; 2+ → streamed ZIP; many conversions → background job.
  */
-export async function POST(req: Request, { params }: { params: Promise<{ slug: string }> }) {
+export async function POST(req: Request, ctxArg: { params: Promise<{ slug: string }> }) {
+  try {
+    return await handle(req, ctxArg);
+  } catch (e) {
+    unstable_rethrow(e); // redirects to the background-download page
+    console.error("[download] failed:", e);
+    const message = e instanceof DriveError ? e.message : `Something went wrong preparing the download: ${e instanceof Error ? e.message : String(e)}`;
+    return errorPage("The download couldn't start", message, e instanceof DriveError ? 502 : 500);
+  }
+}
+
+const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+
+/** A plain page that says what went wrong, instead of a bare "500". */
+function errorPage(title: string, message: string, status: number) {
+  return new Response(
+    `<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title></head>
+     <body style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;padding:40px;max-width:640px;margin:auto;line-height:1.5">
+     <h2>${esc(title)}</h2><p>${esc(message)}</p><p><a href="javascript:history.back()">← Back to the gallery</a></p></body></html>`,
+    { status, headers: { "Content-Type": "text/html; charset=utf-8" } },
+  );
+}
+
+async function handle(req: Request, { params }: { params: Promise<{ slug: string }> }): Promise<Response> {
   const { slug } = await params;
   const ctx = await getGalleryContext(slug);
-  if (ctx.state !== "ok" || !ctx.gallery) return new Response("Not allowed", { status: 403 });
+  if (ctx.state !== "ok" || !ctx.gallery) return errorPage("Not allowed", "This gallery or link isn't available to you any more. Open it again from its link.", 403);
   const gallery = ctx.gallery;
-  if (!gallery.downloadsEnabled && !ctx.admin) return new Response("Downloads are turned off for this gallery", { status: 403 });
+  if (!gallery.downloadsEnabled && !ctx.admin) return errorPage("Downloads are off", "The photographer has turned off downloads for this gallery.", 403);
 
   const form = await req.formData();
+  // Lets the page know the file has started, so its "Preparing…" button can stop spinning.
+  const token = String(form.get("dlToken") ?? "").replace(/[^a-z0-9]/gi, "").slice(0, 32);
+  const started: Record<string, string> = token ? { "Set-Cookie": `dl_done_${token}=1; Path=/; Max-Age=120; SameSite=Lax` } : {};
   const itemIds = form.getAll("itemIds").map(String).flatMap((v) => v.split(",")).filter(Boolean).filter((id) => inScope(ctx, id));
   const choice = validateChoice(String(form.get("format") ?? ""), String(form.get("size") ?? "full"), ctx.admin ? ["original", "original_raw", "jpeg", "png", "webp"] : gallery.allowedFormats);
-  if (!choice) return new Response("That format is not available", { status: 400 });
+  if (!choice) return errorPage("That format isn't available", "Pick another format and try again.", 400);
 
   const items = await loadItemsForDownload(gallery.id, itemIds);
-  if (!items.length) return new Response("Nothing selected", { status: 400 });
+  if (!items.length) return errorPage("Nothing to download", "None of the selected photos are available. Go back, reload the page and select them again.", 400);
   const plan = planDownload(items, choice.format, { streamConvertLimit: convertLimit() });
   if (plan.mode === "job" && !workerEnabled()) {
-    return new Response(
-      `<!DOCTYPE html><html><body style="font-family:sans-serif;padding:40px"><h2>Too many photos to convert at once</h2>
-       <p>Converting to ${choice.format.toUpperCase()} works for up to ${convertLimit()} photos per download. You selected ${plan.convertCount}.</p>
-       <p>Choose <strong>Original</strong> (no limit) or download in smaller batches.</p><p><a href="javascript:history.back()">← Back</a></p></body></html>`,
-      { status: 400, headers: { "Content-Type": "text/html; charset=utf-8" } },
-    );
+    return errorPage("Too many photos to convert at once",
+      `Converting to ${choice.format.toUpperCase()} works for up to ${convertLimit()} photos per download. You selected ${plan.convertCount}. Choose “Original” (no limit) or download in smaller batches.`, 400);
   }
 
   // The download log is a record of what clients took; the photographer's own downloads aren't logged.
@@ -69,12 +91,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
       return new Response(toWeb(s.body), { headers: {
         "Content-Type": s.headers["content-type"] ?? "application/octet-stream",
         ...(s.headers["content-length"] ? { "Content-Length": s.headers["content-length"] } : {}),
-        "Content-Disposition": attachment(name),
+        "Content-Disposition": attachment(name), ...started,
       } });
     }
     const buf = await convertItem(items[0], entry.format, choice.size);
     return new Response(new Uint8Array(buf), { headers: {
-      "Content-Type": FORMAT_INFO[entry.format].mime, "Content-Length": String(buf.length), "Content-Disposition": attachment(name),
+      "Content-Type": FORMAT_INFO[entry.format].mime, "Content-Length": String(buf.length), "Content-Disposition": attachment(name), ...started,
     } });
   }
 
@@ -84,7 +106,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
   return new Response(toWeb(archive), { headers: {
     "Content-Type": "application/zip",
     "Content-Disposition": attachment(zipFileName(ctx.scope ? `${gallery.name} - ${ctx.scope.folderName}` : gallery.name)),
-    "Cache-Control": "no-store",
+    "Cache-Control": "no-store", ...started,
   } });
 }
 
