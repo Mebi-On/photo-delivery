@@ -44,8 +44,14 @@ describe("buildZip", () => {
     expect(maxOpen).toBeLessThanOrEqual(2);
   });
 
-  it("errors in a source abort the archive", async () => {
-    const archive = buildZip([{ itemId: "1", name: "a", source: "drive", fileId: "x", bytes: 1 }], async () => { throw new Error("drive down"); });
-    await expect(collect(archive)).rejects.toThrow("drive down");
+  it("a file that can't be fetched is skipped and listed inside the ZIP", async () => {
+    const archive = buildZip(
+      [{ itemId: "1", name: "a.jpg", source: "drive", fileId: "x", bytes: 1 }, { itemId: "2", name: "b.jpg", source: "drive", fileId: "y", bytes: 1 }],
+      async (e) => { if (e.itemId === "1") throw new Error("drive down"); return Buffer.from("B"); },
+    );
+    const text = (await collect(archive)).toString("latin1");
+    expect(text).toContain("b.jpg");
+    expect(text).toContain("_could-not-download.txt");
+    expect(text).toContain("a.jpg: drive down");
   });
 });

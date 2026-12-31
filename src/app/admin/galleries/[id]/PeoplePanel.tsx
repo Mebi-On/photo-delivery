@@ -10,6 +10,7 @@ import {
   removeFaceAction, renamePersonAction, saveScansAction, setSkippedAction,
 } from "../../people-actions";
 import { ShareLinkDialog, type ShareFolder } from "./ShareLink";
+import { useBusy } from "@/lib/busy";
 
 const STRICT = 0.42, LOOSE = 0.58, DEFAULT = 0.5;
 const preview = (id: string) => `/api/media/${id}/preview`;
@@ -22,6 +23,7 @@ export function PeoplePanel({ galleryId, people, stats, folders, autoScan }: {
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
+  useBusy(pending);
   const [progress, setProgress] = useState<{ done: number; total: number; phase: string } | null>(null);
   const [error, setError] = useState("");
   const [threshold, setThreshold] = useState(DEFAULT);

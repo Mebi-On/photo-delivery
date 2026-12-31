@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { FORMAT_LABELS, FORMATS } from "@/lib/download-plan";
 import { ShareLinkDialog } from "./ShareLink";
 import { deleteFolderAction, renameFolderAction, setFolderVisibilityAction } from "../../folder-actions";
+import { useBusy } from "@/lib/busy";
 
 /** A folder in the Photos filter row, with a ⋯ menu: rename, show to client, download, delete. */
 type ChipFolder = { id: string; name: string; visibleToClient: boolean; itemIds: string[]; kind: string; shareToken: string | null; sharePassword: boolean };
@@ -15,6 +16,7 @@ export function FolderChip({ folder, slug, active }: { folder: ChipFolder; slug:
   const [open, setOpen] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [pending, start] = useTransition();
+  useBusy(pending);
   const dl = useRef<HTMLFormElement>(null);
   const [format, setFormat] = useState<string>("original");
 
@@ -47,7 +49,7 @@ export function FolderChip({ folder, slug, active }: { folder: ChipFolder; slug:
             <select value={format} onChange={(e) => setFormat(e.target.value)} aria-label="Download format">
               {FORMATS.map((f) => <option key={f} value={f}>{FORMAT_LABELS[f]}</option>)}
             </select>
-            <button type="button" disabled={!folder.itemIds.length} onClick={() => { dl.current?.submit(); setOpen(false); }}>Download folder (ZIP)</button>
+            <button type="button" disabled={!folder.itemIds.length} onClick={() => { dl.current?.requestSubmit(); setOpen(false); }}>Download folder (ZIP)</button>
           </div>
           <button type="button" role="menuitem" className="danger" onClick={() => {
             if (confirm(`Delete the folder "${folder.name}"? The photos stay in the gallery.`)) act(() => deleteFolderAction(folder.id), () => { if (active) router.push("?tab=photos"); });
@@ -56,7 +58,7 @@ export function FolderChip({ folder, slug, active }: { folder: ChipFolder; slug:
         </div>
       )}
       {sharing && <ShareLinkDialog folder={{ ...folder, count: folder.itemIds.length }} onClose={() => setSharing(false)} />}
-      <form ref={dl} method="post" action={`/api/g/${slug}/download`} hidden>
+      <form ref={dl} method="post" action={`/api/g/${slug}/download`} hidden data-download>
         {folder.itemIds.map((id) => <input key={id} type="hidden" name="itemIds" value={id} />)}
         <input type="hidden" name="format" value={format} />
         <input type="hidden" name="size" value="full" />

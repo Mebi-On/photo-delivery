@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
+import { navGo } from "@/lib/busy";
 
 /**
  * Photo view navigation.
@@ -14,9 +15,9 @@ export function KeyNav({ prev, next, back }: { prev?: string; next?: string; bac
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
       if (t.tagName === "TEXTAREA" || t.tagName === "INPUT" || t.tagName === "SELECT") return;
-      if (e.key === "ArrowLeft" && prev) router.push(prev);
-      if (e.key === "ArrowRight" && next) router.push(next);
-      if (e.key === "Escape") router.push(back);
+      if (e.key === "ArrowLeft" && prev) navGo(router, prev);
+      if (e.key === "ArrowRight" && next) navGo(router, next);
+      if (e.key === "Escape") navGo(router, back);
     };
 
     let start: { x: number; y: number; t: number } | null = null;
@@ -32,10 +33,10 @@ export function KeyNav({ prev, next, back }: { prev?: string; next?: string; bac
       start = null;
       if (!quick) return;
       if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) {
-        if (dx < 0 && next) router.push(next);
-        if (dx > 0 && prev) router.push(prev);
+        if (dx < 0 && next) navGo(router, next);
+        if (dx > 0 && prev) navGo(router, prev);
       } else if (dy > 90 && Math.abs(dy) > Math.abs(dx) * 1.5 && window.scrollY < 10) {
-        router.push(back);
+        navGo(router, back);
       }
     };
 

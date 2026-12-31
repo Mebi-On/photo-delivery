@@ -8,11 +8,13 @@ import { AdminPhotoGrid } from "./AdminPhotoGrid";
 import { FolderChip } from "./FolderChip";
 import { PeoplePanel } from "./PeoplePanel";
 import { SyncReportView } from "./SyncReportView";
+import { ResyncButton } from "./ResyncButton";
 import { listPeople, scanStats } from "@/lib/people";
 import { DownloadForm } from "@/components/DownloadForm";
 import { ActionForm } from "../../AdminForms";
 import { GallerySettingsFields } from "../../GallerySettingsFields";
-import { adminDeleteComment, adminReply, deleteGallery, markAllRead, resyncCollection, updateGallery } from "../../actions";
+import { adminDeleteComment, adminReply, deleteGallery, markAllRead, updateGallery } from "../../actions";
+import { SubmitButton } from "@/components/SubmitButton";
 
 export const dynamic = "force-dynamic";
 
@@ -54,7 +56,7 @@ export default async function GalleryAdmin({ params, searchParams }: { params: P
           <h1>{g.name}</h1>
           <span className="spacer" />
           <a href={`/g/${g.slug}`} target="_blank" className="btn">Preview as client ↗</a>
-          <form action={resyncCollection.bind(null, g.id)}><button>Resync from Drive</button></form>
+          <ResyncButton galleryId={g.id} />
         </div>
         <p className="muted">
           Client link: <code>/g/{g.slug}</code>{g.passwordHash ? " · password protected" : " · no password"}
@@ -93,7 +95,7 @@ export default async function GalleryAdmin({ params, searchParams }: { params: P
 
         {tab === "comments" && (
           <section>
-            {unread > 0 && <form action={markAllRead.bind(null, g.id)}><button>Mark all read</button></form>}
+            {unread > 0 && <form action={markAllRead.bind(null, g.id)}><SubmitButton>Mark all read</SubmitButton></form>}
             {comments.length === 0 && <p className="muted">No comments yet.</p>}
             {comments.map((c) => {
               const item = itemById.get(c.itemId);
@@ -108,10 +110,10 @@ export default async function GalleryAdmin({ params, searchParams }: { params: P
                   <div className="row">
                     {!c.isAdmin && (
                       <form action={adminReply.bind(null, c.itemId, g.id)} className="row">
-                        <input name="body" placeholder="Reply" size={40} required /> <button>Reply</button>
+                        <input name="body" placeholder="Reply" size={40} required /> <SubmitButton pendingText="Sending…">Reply</SubmitButton>
                       </form>
                     )}
-                    <form action={adminDeleteComment.bind(null, c.id, g.id)}><button className="danger">Delete</button></form>
+                    <form action={adminDeleteComment.bind(null, c.id, g.id)}><SubmitButton className="danger" pendingText="Deleting…">Delete</SubmitButton></form>
                   </div>
                 </div>
               );
@@ -184,7 +186,7 @@ export default async function GalleryAdmin({ params, searchParams }: { params: P
             </ActionForm>
             <h2>Danger zone</h2>
             <form action={deleteGallery.bind(null, g.id)}>
-              <button className="danger">Delete this gallery</button>{" "}
+              <SubmitButton className="danger" pendingText="Deleting…">Delete this gallery</SubmitButton>{" "}
               <span className="muted">Stars, comments and logs are deleted. Drive files are untouched.</span>
             </form>
           </>

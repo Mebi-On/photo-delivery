@@ -12,6 +12,7 @@ import { FileInfo } from "@/components/FileInfo";
 import { FolderTags } from "./FolderTags";
 import { listFolders } from "@/lib/folders";
 import { addComment, deleteComment, editComment } from "../../actions";
+import { SubmitButton } from "@/components/SubmitButton";
 
 export const dynamic = "force-dynamic";
 
@@ -66,7 +67,7 @@ export default async function ViewerPage({ params }: { params: Promise<{ slug: s
           </details>
 
           {(g.downloadsEnabled || ctx.admin) && formats.length > 0 && (
-            <form method="post" action={`/api/g/${encodeURIComponent(slug)}/download`} className="form">
+            <form method="post" action={`/api/g/${encodeURIComponent(slug)}/download`} className="form" data-download>
               <input type="hidden" name="itemIds" value={item.id} />
               <p><label>Format <select name="format">{formats.map((f) => <option key={f} value={f}>{FORMAT_LABELS[f]}</option>)}</select></label></p>
               {item.kind !== "VIDEO" && (
@@ -93,12 +94,12 @@ export default async function ViewerPage({ params }: { params: Promise<{ slug: s
                           <summary className="muted">Edit</summary>
                           <form action={editComment.bind(null, slug, c.id)}>
                             <textarea name="body" defaultValue={c.body} required rows={3} />
-                            <button>Save</button>
+                            <SubmitButton pendingText="Saving…">Save</SubmitButton>
                           </form>
                         </details>
                       )}
                       {(mine || ctx.admin) && (
-                        <form action={deleteComment.bind(null, slug, c.id)}><button className="danger">Delete</button></form>
+                        <form action={deleteComment.bind(null, slug, c.id)}><SubmitButton className="danger" pendingText="Deleting…">Delete</SubmitButton></form>
                       )}
                     </div>
                   </div>
@@ -109,7 +110,7 @@ export default async function ViewerPage({ params }: { params: Promise<{ slug: s
                   <p><input name="name" required maxLength={80} placeholder="Your name (shown with your comment)" aria-label="Your name" style={{ width: "100%" }} /></p>
                 )}
                 <p><textarea name="body" required rows={3} placeholder={ctx.admin && !ctx.visitor ? "Reply as the photographer" : "Add a comment"} /></p>
-                <button className="primary">Post comment</button>
+                <SubmitButton className="primary" pendingText="Posting…">Post comment</SubmitButton>
               </form>
             </section>
           )}

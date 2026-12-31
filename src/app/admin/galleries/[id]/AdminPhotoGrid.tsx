@@ -9,6 +9,7 @@ import { DownloadForm } from "@/components/DownloadForm";
 import { useGridKeys } from "@/lib/use-grid-keys";
 import { Lbl } from "@/components/Lbl";
 import { NoPreview } from "@/components/NoPreview";
+import { useBusy } from "@/lib/busy";
 
 export interface AdminPhoto {
   id: string;
@@ -33,6 +34,7 @@ export function AdminPhotoGrid({ photos, slug, galleryId, folders, activeFolderI
   const router = useRouter();
   const [folderMenu, setFolderMenu] = useState(false);
   const [busy, startBusy] = useTransition();
+  useBusy(busy);
   const [note, setNote] = useState<string | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const [cols, setCols] = useState(4);

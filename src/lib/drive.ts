@@ -137,16 +137,56 @@ export interface DriveStream { status: number; headers: Record<string, string>; 
 /** Stream a file's bytes, passing through an HTTP Range header (for video seeking). */
 export async function streamFile(fileId: string, range?: string | null): Promise<DriveStream> {
   const { drive } = client();
-  const res = await drive.files.get(
-    { fileId, alt: "media", supportsAllDrives: true },
-    { responseType: "stream", headers: range ? { Range: range } : {}, validateStatus: (s) => s < 400 },
-  );
+  let res;
+  try {
+    res = await drive.files.get(
+      { fileId, alt: "media", supportsAllDrives: true },
+      { responseType: "stream", headers: range ? { Range: range } : {}, validateStatus: (s) => s < 400 },
+    );
+  } catch (e) {
+    throw new DriveError(await describeDriveError(e), e);
+  }
+  // Newer Google client libraries return a fetch-style Headers object, older ones a plain object.
+  const raw = res.headers as unknown as { get?: (k: string) => string | null } & Record<string, unknown>;
   const headers: Record<string, string> = {};
   for (const h of ["content-length", "content-range", "content-type", "accept-ranges"]) {
-    const v = (res.headers as Record<string, unknown>)[h];
+    const v = typeof raw.get === "function" ? raw.get(h) : raw[h];
     if (v) headers[h] = String(v);
   }
   return { status: res.status, headers, body: res.data as unknown as Readable };
+}
+
+/** A Drive request that failed, with a message a person can act on. */
+export class DriveError extends Error {
+  constructor(message: string, readonly cause?: unknown) { super(message); this.name = "DriveError"; }
+}
+
+/** Turns Google's error (often hidden inside a streamed body) into plain words. */
+async function describeDriveError(e: unknown): Promise<string> {
+  const err = e as { status?: number; response?: { status?: number; data?: unknown }; message?: string };
+  const status = err.response?.status ?? err.status;
+  let reason = "", detail = "";
+  try {
+    let data = err.response?.data;
+    if (data && typeof (data as Readable).on === "function") {
+      const chunks: Buffer[] = [];
+      for await (const c of data as Readable) { chunks.push(Buffer.from(c as Buffer)); if (chunks.length > 20) break; }
+      data = Buffer.concat(chunks).toString("utf8");
+    }
+    const parsed = typeof data === "string" ? JSON.parse(data) : data;
+    const g = (parsed as { error?: { message?: string; errors?: { reason?: string }[] } })?.error;
+    reason = g?.errors?.[0]?.reason ?? "";
+    detail = g?.message ?? "";
+  } catch { /* body wasn't JSON */ }
+  if (reason === "downloadQuotaExceeded" || reason === "rateLimitExceeded" || reason === "userRateLimitExceeded")
+    return "Google Drive is limiting downloads of this file right now (too many downloads in a short time). Try again later.";
+  if (reason === "cannotDownloadFile")
+    return "The owner of this file has turned off downloading in Google Drive.";
+  if (status === 404)
+    return "Google Drive can't find this file. It may have been moved, deleted, or isn't shared with \"Anyone with the link\".";
+  if (status === 403)
+    return `Google Drive refused to send this file${detail ? `: ${detail}` : ""}. Check it's shared with "Anyone with the link".`;
+  return `Google Drive error${status ? ` ${status}` : ""}: ${detail || err.message || String(e)}`;
 }
 
 export async function downloadFile(fileId: string): Promise<Buffer> {
